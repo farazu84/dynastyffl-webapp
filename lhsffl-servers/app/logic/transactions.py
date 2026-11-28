@@ -140,23 +140,27 @@ def synchronize_transactions():
     week = league_state.week
     year = league_state.year
 
-    logger.info(f'Fetching transactions for week {week}, year {year}')
+    # Check previous week for deduplication.
+    weeks = sorted({max(week - 1, 0), week})
+
+    logger.info(f'Fetching transactions for weeks {weeks}, year {year}')
 
     try:
-        response = requests.get(
-            f'https://api.sleeper.app/v1/league/{league_id}/transactions/{week}'
-        )
-        response.raise_for_status()
-        txn_list = response.json() or []
-
         added_count = 0
-        for txn_data in txn_list:
-            result = _process_transaction(txn_data, year, week, league_id)
-            if result:
-                added_count += 1
+        for fetch_week in weeks:
+            response = requests.get(
+                f'https://api.sleeper.app/v1/league/{league_id}/transactions/{fetch_week}'
+            )
+            response.raise_for_status()
+            txn_list = response.json() or []
+
+            for txn_data in txn_list:
+                result = _process_transaction(txn_data, year, fetch_week, league_id)
+                if result:
+                    added_count += 1
 
         db.session.commit()
-        logger.info(f'Transaction sync complete: {added_count} new transactions for week {week}')
+        logger.info(f'Transaction sync complete: {added_count} new transactions for weeks {weeks}')
         return {'success': True, 'added_count': added_count, 'week': week, 'year': year}
 
     except requests.RequestException as e:
