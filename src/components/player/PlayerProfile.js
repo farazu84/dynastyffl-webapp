@@ -24,8 +24,13 @@ const useIsCompact = () => {
         const mq = window.matchMedia?.(COMPACT_QUERY);
         if (!mq) return undefined;
         const onChange = (e) => setCompact(e.matches);
-        mq.addEventListener('change', onChange);
-        return () => mq.removeEventListener('change', onChange);
+        // Safari before 14 only has the older addListener / removeListener.
+        if (mq.addEventListener) {
+            mq.addEventListener('change', onChange);
+            return () => mq.removeEventListener('change', onChange);
+        }
+        mq.addListener(onChange);
+        return () => mq.removeListener(onChange);
     }, []);
     return compact;
 };

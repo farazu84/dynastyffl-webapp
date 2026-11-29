@@ -28,5 +28,9 @@ class KtcPlayers(db.Model):
     # Last day this player appeared on KTC's rankings pages.
     last_seen = db.Column(db.Date(), nullable=True)
 
+    # Last time the player's KTC page was fetched (birthday lookup or history backfill),
+    # successful or not. Orders the daily queues so failing pages don't block the rest.
+    page_fetched_at = db.Column(db.DateTime(), nullable=True)
+
     # NULL means the full value history still needs to be backfilled.
     history_backfilled_at = db.Column(db.DateTime(), nullable=True)

@@ -416,12 +416,20 @@ def sync_current_week_player_stats():
     if not league_id:
         raise RuntimeError('No league_id available for current player-stats sync')
 
-    s_added = 0
-    for wk in ([week - 1] if week > 1 else []) + [week]:
+    def sync_week(wk):
         resp = requests.get(f'{SLEEPER_BASE}/league/{league_id}/matchups/{wk}')
         resp.raise_for_status()
-        s_added += _upsert_week_player_stats(year, wk, resp.json() or [])
+        added = _upsert_week_player_stats(year, wk, resp.json() or [])
         db.session.commit()
+        return added
+
+    s_added = sync_week(week)
+    if week > 1:
+        try:
+            s_added += sync_week(week - 1)
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'Re-sync of week {week - 1} player stats failed: {e}')
     return {'success': True, 'year': year, 'week': week, 'player_weeks_upserted': s_added}
 
 

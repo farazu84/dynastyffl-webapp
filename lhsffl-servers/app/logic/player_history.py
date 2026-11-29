@@ -126,7 +126,7 @@ def transaction_history(sleeper_id, team_info):
         add = next((pm for pm in mine if pm['action'] == 'add'), None)
         drop = next((pm for pm in mine if pm['action'] == 'drop'), None)
         base = {'date': _iso_date(t.get('created_at') or t.get('status_updated_at')),
-                'transaction_id': t['transaction_id'], 'sides': None}
+                'season': t.get('year'), 'transaction_id': t['transaction_id'], 'sides': None}
 
         if t['type'] == 'trade':
             to_team = team_info(add['sleeper_roster_id']) if add else None
@@ -172,7 +172,7 @@ def build_history(sleeper_id, team_info):
     } for d in draft_entries(sleeper_id, team_info)]
 
     def sort_key(item):
-        return item['date'] or f"{item['season']}-01-01"
+        return item['date'] or f"{item.get('season') or 0:04d}-01-01"
 
     return sorted(drafts + transaction_history(sleeper_id, team_info), key=sort_key)
 
@@ -183,10 +183,11 @@ def _approx_week_date(year, week):
 
 
 def _event_date(item):
-    """Calendar date of a history item; drafts (no date) count as May of their season."""
+    """Calendar date of a history item; drafts (no date) count as May of their season.
+    None when neither a date nor a season is on record."""
     if item['date']:
         return date.fromisoformat(item['date'])
-    return date(item['season'], 5, 1)
+    return date(item['season'], 5, 1) if item.get('season') else None
 
 
 def attach_stint_dates(stints, history):
@@ -196,6 +197,8 @@ def attach_stint_dates(stints, history):
     joins, leaves = {}, {}
     for item in history:
         when = _event_date(item)
+        if when is None:
+            continue
         if item.get('to_team'):
             joins.setdefault(item['to_team']['roster_id'], []).append(when)
         if item.get('from_team'):

@@ -281,6 +281,7 @@ CREATE TABLE KtcPlayers (
     sleeper_id INT unsigned DEFAULT NULL,
     match_method ENUM('override', 'dynastyprocess', 'birthdate', 'name') DEFAULT NULL,
     last_seen DATE DEFAULT NULL,
+    page_fetched_at DATETIME DEFAULT NULL,
     history_backfilled_at DATETIME DEFAULT NULL,
     PRIMARY KEY (ktc_player_id),
     INDEX idx_ktc_players_sleeper (sleeper_id)

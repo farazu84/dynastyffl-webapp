@@ -37,7 +37,6 @@ export const filterRange = (points, days) => {
     return points.filter((p) => p.t >= cutoff);
 };
 
-// Ranges worth offering: always 6M and All, plus 1Y/3Y only when history extends past them.
 export const availableRanges = (points) => {
     if (!points.length) return RANGES.filter((r) => r.key === '6M' || r.key === 'ALL');
     const spanDays = (points[points.length - 1].t - points[0].t) / DAY_MS;

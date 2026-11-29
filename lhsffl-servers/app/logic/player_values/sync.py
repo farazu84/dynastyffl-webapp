@@ -50,6 +50,18 @@ def _history_rows(sleeper_id, points):
     } for p in points]
 
 
+def _fetch_player_page(client, kp):
+    """Fetch a KTC player page and record the attempt, so players whose page keeps failing
+    or has no birthday go to the back of the queue instead of using up each day's limit."""
+    kp.page_fetched_at = datetime.utcnow()
+    return client.player_page(kp.slug)
+
+
+def _queue_order(kp):
+    """Never-fetched players first, then the longest since their last fetch."""
+    return (kp.page_fetched_at is not None, kp.page_fetched_at or datetime.min)
+
+
 def _store_history(kp, html):
     """Parse a player page and store its full history. Returns the number of rows."""
     count = upsert_values(_history_rows(kp.sleeper_id, parse_player_history(html)))
@@ -62,8 +74,9 @@ FALLBACK_METHODS = ('birthdate', 'name')
 
 
 def _release(sleeper_id):
-    """A wrong match wrote KTC rows under sleeper_id: delete them, and queue whichever
-    KTC player rightly holds that id for a fresh backfill."""
+    """A wrong match wrote KTC rows (backfilled history and/or daily values) under
+    sleeper_id: delete them, and queue whichever KTC player rightly holds that id for a
+    fresh backfill."""
     PlayerValueHistory.query.filter_by(source='ktc', sleeper_id=sleeper_id).delete()
     for holder in KtcPlayers.query.filter_by(sleeper_id=sleeper_id).all():
         holder.history_backfilled_at = None
@@ -71,7 +84,7 @@ def _release(sleeper_id):
 
 def _set_match(kp, sleeper_id, method):
     if kp.sleeper_id != sleeper_id:
-        if kp.sleeper_id is not None and kp.history_backfilled_at is not None:
+        if kp.sleeper_id is not None:
             old = kp.sleeper_id
             kp.sleeper_id = None
             db.session.flush()
@@ -122,6 +135,7 @@ def sync_ktc(client=None, backfill_limit=DAILY_BACKFILL_LIMIT,
     #    history is stored right away.
     to_check = [kp for kp in by_id.values()
                 if kp.sleeper_id is None or kp.match_method in FALLBACK_METHODS]
+    to_check.sort(key=_queue_order)
     birthday_lookups = 0
     if to_check:
         index = PlayerIndex(Players.query.filter(Players.position.in_(OFFENSE_POSITIONS)).all())
@@ -134,7 +148,7 @@ def sync_ktc(client=None, backfill_limit=DAILY_BACKFILL_LIMIT,
                 if birthday_limit is None or birthday_lookups < birthday_limit:
                     birthday_lookups += 1
                     try:
-                        html = client.player_page(kp.slug)
+                        html = _fetch_player_page(client, kp)
                         kp.birthday = parse_player_birthday(html)
                     except Exception as e:
                         logger.warning(f'KTC page fetch failed for {kp.slug}: {e}')
@@ -174,15 +188,20 @@ def sync_ktc(client=None, backfill_limit=DAILY_BACKFILL_LIMIT,
     pending_query = (KtcPlayers.query
                      .filter(KtcPlayers.sleeper_id.isnot(None),
                              KtcPlayers.history_backfilled_at.is_(None))
-                     .order_by(KtcPlayers.last_seen.desc(), KtcPlayers.ktc_player_id))
+                     # NULLs sort first in MySQL and SQLite, so never-fetched players lead
+                     # and players whose fetch keeps failing rotate to the back.
+                     .order_by(KtcPlayers.page_fetched_at, KtcPlayers.last_seen.desc(),
+                               KtcPlayers.ktc_player_id))
     pending = pending_query.all() if backfill_limit is None else pending_query.limit(backfill_limit).all()
     backfilled, failed = 0, []
     for kp in pending:
         try:
-            _store_history(kp, client.player_page(kp.slug))
+            _store_history(kp, _fetch_player_page(client, kp))
             backfilled += 1
         except Exception as e:
             db.session.rollback()
+            kp.page_fetched_at = datetime.utcnow()
+            db.session.commit()
             failed.append(kp.slug)
             logger.warning(f'KTC history backfill failed for {kp.slug}: {e}')
 

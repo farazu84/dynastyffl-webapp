@@ -55,13 +55,20 @@ export const formatPickLong = (dp) => {
     return label;
 };
 
+// new Date('YYYY-MM-DD') is UTC midnight, which is the previous day in US time zones and
+// throws the local month math off by one. Read date-only strings as local dates instead.
+const parseLocalDate = (value) => {
+    const m = typeof value === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(value);
+};
+
 // How long between two dates, like the trade tree shows it: "2 yrs, 3 mos" or "12 days".
 // A missing end date means now.
 export const formatDuration = (startDateStr, endDateStr) => {
     if (!startDateStr) return '';
 
-    const start = new Date(startDateStr);
-    const end = endDateStr ? new Date(endDateStr) : new Date();
+    const start = parseLocalDate(startDateStr);
+    const end = endDateStr ? parseLocalDate(endDateStr) : new Date();
 
     // Calculate difference in milliseconds
     const diffTime = Math.abs(end - start);

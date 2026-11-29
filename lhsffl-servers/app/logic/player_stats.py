@@ -67,8 +67,9 @@ def _summarize(rows):
 
 def season_position_ranks(year, position, played_weeks):
     """{sleeper_id: {'points_rank', 'ppg_rank'}} among league-rostered players at one
-    position in one season. Cached per (year, position) for an hour."""
-    key = (year, position)
+    position in one season. Cached per (year, position, weeks) for an hour, so a newly
+    finished week is ranked right away."""
+    key = (year, position, tuple(played_weeks or ()))
     cached = _rank_cache.get(key)
     if cached and time.time() - cached[0] < _RANK_CACHE_SECONDS:
         return cached[1]

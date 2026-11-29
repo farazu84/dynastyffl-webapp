@@ -164,7 +164,6 @@ class SyncService:
             'matchups': None,
             'transactions': None,
             'player_stats': None,
-            'player_values': None,
             'overall_success': True,
             'timestamp': datetime.utcnow()
         }
@@ -205,13 +204,6 @@ class SyncService:
             sync_results['player_stats'] = player_stats_result
 
             if not player_stats_result['success']:
-                sync_results['overall_success'] = False
-
-            # Last: it's the slowest step (rate-limited KTC requests) and needs Players synced.
-            player_values_result = SyncService.sync_player_values()
-            sync_results['player_values'] = player_values_result
-
-            if not player_values_result['success']:
                 sync_results['overall_success'] = False
 
             return sync_results
