@@ -1,3 +1,4 @@
+import PlayerLink from '../player/PlayerLink';
 import { formatMoney } from '../../utils/formatters';
 
 const EditIcon = () => (
@@ -17,7 +18,7 @@ const TrashIcon = () => (
 );
 
 const PlayerRow = ({ player, onPlaceBid, onEditBid, onRetractBid }) => {
-    const { first_name, last_name, position, nfl_team, age, college, my_bid } = player;
+    const { sleeper_id, first_name, last_name, position, nfl_team, age, college, my_bid } = player;
 
     return (
         <div className="player-row-item">
@@ -30,7 +31,11 @@ const PlayerRow = ({ player, onPlaceBid, onEditBid, onRetractBid }) => {
             </div>
 
             <div className="player-info">
-                <span className="player-name">{first_name} {last_name}</span>
+                {sleeper_id ? (
+                    <PlayerLink sleeperId={sleeper_id} className="player-name player-name-link">{first_name} {last_name}</PlayerLink>
+                ) : (
+                    <span className="player-name">{first_name} {last_name}</span>
+                )}
                 <span className="player-meta">Age: {age ?? '—'} · College: {college ?? '—'}</span>
             </div>
 

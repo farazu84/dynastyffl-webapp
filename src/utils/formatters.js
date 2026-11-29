@@ -54,3 +54,38 @@ export const formatPickLong = (dp) => {
     }
     return label;
 };
+
+// How long between two dates, like the trade tree shows it: "2 yrs, 3 mos" or "12 days".
+// A missing end date means now.
+export const formatDuration = (startDateStr, endDateStr) => {
+    if (!startDateStr) return '';
+
+    const start = new Date(startDateStr);
+    const end = endDateStr ? new Date(endDateStr) : new Date();
+
+    // Calculate difference in milliseconds
+    const diffTime = Math.abs(end - start);
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+    // Less than a month
+    if (diffDays < 30) {
+        return `${diffDays} day${diffDays !== 1 ? 's' : ''}`;
+    }
+
+    // Calculate years and months
+    let years = end.getFullYear() - start.getFullYear();
+    let months = end.getMonth() - start.getMonth();
+
+    if (months < 0) {
+        years--;
+        months += 12;
+    }
+
+    // Formatting
+    const parts = [];
+    if (years > 0) parts.push(`${years} yr${years !== 1 ? 's' : ''}`);
+    if (months > 0) parts.push(`${months} mo${months !== 1 ? 's' : ''}`);
+
+    if (parts.length === 0) return '0 days';
+    return parts.join(', ');
+};

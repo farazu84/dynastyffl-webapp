@@ -24,5 +24,8 @@ class PlayerWeeklyStats(db.Model):
 
     is_starter = db.Column(db.Boolean(), nullable=False, default=False)
 
+    # Played an NFL game that week (Sleeper weekly stats gp > 0). NULL = not known yet.
+    played = db.Column(db.Boolean(), nullable=True)
+
     def serialize(self):
         return PlayerWeeklyStatsJSONSchema().dump(self)

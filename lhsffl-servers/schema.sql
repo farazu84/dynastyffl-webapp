@@ -123,7 +123,7 @@ CREATE TABLE TeamRecords (
 
 CREATE TABLE SyncStatus (
     sync_status_id INT unsigned NOT NULL AUTO_INCREMENT,
-    sync_item ENUM('teams', 'league_state', 'players', 'matchups', 'transactions', 'playoffs', 'player_stats', 'draft_picks', 'backfill') NOT NULL,
+    sync_item ENUM('teams', 'league_state', 'players', 'matchups', 'transactions', 'playoffs', 'player_stats', 'draft_picks', 'backfill', 'player_values') NOT NULL,
     timestamp DATETIME NOT NULL,
     success BOOLEAN NOT NULL,
     error TEXT DEFAULT NULL,
@@ -265,8 +265,35 @@ CREATE TABLE PlayerWeeklyStats (
     player_sleeper_id INT NOT NULL,
     points FLOAT NOT NULL DEFAULT 0,
     is_starter BOOLEAN NOT NULL DEFAULT FALSE,
+    played BOOLEAN DEFAULT NULL,
     PRIMARY KEY (player_weekly_stat_id),
     UNIQUE KEY uq_player_week (year, week, sleeper_roster_id, player_sleeper_id),
     INDEX idx_player_weekly_player (player_sleeper_id),
     INDEX idx_player_weekly_roster_year_week (sleeper_roster_id, year, week)
+)
+
+CREATE TABLE KtcPlayers (
+    ktc_player_id INT unsigned NOT NULL,
+    slug VARCHAR(128) NOT NULL,
+    name VARCHAR(128) NOT NULL,
+    position ENUM('QB', 'RB', 'WR', 'TE') NOT NULL,
+    birthday DATE DEFAULT NULL,
+    sleeper_id INT unsigned DEFAULT NULL,
+    match_method ENUM('override', 'dynastyprocess', 'birthdate', 'name') DEFAULT NULL,
+    last_seen DATE DEFAULT NULL,
+    history_backfilled_at DATETIME DEFAULT NULL,
+    PRIMARY KEY (ktc_player_id),
+    INDEX idx_ktc_players_sleeper (sleeper_id)
+)
+
+CREATE TABLE PlayerValueHistory (
+    player_value_history_id INT unsigned NOT NULL AUTO_INCREMENT,
+    source ENUM('ktc', 'fantasycalc') NOT NULL,
+    sleeper_id INT unsigned NOT NULL,
+    date DATE NOT NULL,
+    value INT NOT NULL,
+    overall_rank SMALLINT unsigned DEFAULT NULL,
+    positional_rank SMALLINT unsigned DEFAULT NULL,
+    PRIMARY KEY (player_value_history_id),
+    UNIQUE KEY uq_player_value_day (source, sleeper_id, date)
 )

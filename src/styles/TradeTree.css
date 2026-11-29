@@ -658,3 +658,14 @@
         font-size: 0.6em;
     }
 }
+
+/* Player chip name links to the player profile */
+.player-chip-link {
+    color: inherit;
+    text-decoration: none;
+}
+.player-chip-link:hover,
+.player-chip-link:focus-visible {
+    color: var(--gold-hi);
+    text-decoration: underline;
+}

@@ -27,10 +27,12 @@ class SyncService:
         'PLAYERS': 'players',
         'TRANSACTIONS': 'transactions',
         'PLAYER_STATS': 'player_stats',
+        'PLAYER_VALUES': 'player_values',
     }
 
     # Backfill dataset -> (callable, accepts_year, sync_status_item)
-    BACKFILL_DATASETS = ('playoffs', 'player_stats', 'matchups', 'draft_picks', 'transactions', 'all')
+    # 'ktc' (KeepTradeCut value history) is separate from 'all', which covers Sleeper history.
+    BACKFILL_DATASETS = ('playoffs', 'player_stats', 'matchups', 'draft_picks', 'transactions', 'all', 'ktc')
     
     @staticmethod
     def record_sync_status(sync_item, success=True, error=None):
@@ -134,6 +136,21 @@ class SyncService:
             return {'success': False, 'message': f'Player stats sync failed: {str(e)}'}
 
     @staticmethod
+    def sync_player_values():
+        """
+        Store today's KeepTradeCut and FantasyCalc trade values, match new KTC players
+        to Sleeper players, and backfill KTC history for a few newly matched players.
+        """
+        try:
+            from app.logic.player_values.sync import sync_player_values
+            result = sync_player_values()
+            SyncService.record_sync_status(SyncService.SYNC_ITEMS['PLAYER_VALUES'], success=True)
+            return {'success': True, 'message': 'Player values synchronized', 'result': result}
+        except Exception as e:
+            SyncService.record_sync_status(SyncService.SYNC_ITEMS['PLAYER_VALUES'], success=False, error=str(e))
+            return {'success': False, 'message': f'Player values sync failed: {str(e)}'}
+
+    @staticmethod
     def full_sync():
         """
         Perform a complete synchronization of Team and League State data.
@@ -147,6 +164,7 @@ class SyncService:
             'matchups': None,
             'transactions': None,
             'player_stats': None,
+            'player_values': None,
             'overall_success': True,
             'timestamp': datetime.utcnow()
         }
@@ -187,6 +205,13 @@ class SyncService:
             sync_results['player_stats'] = player_stats_result
 
             if not player_stats_result['success']:
+                sync_results['overall_success'] = False
+
+            # Last: it's the slowest step (rate-limited KTC requests) and needs Players synced.
+            player_values_result = SyncService.sync_player_values()
+            sync_results['player_values'] = player_values_result
+
+            if not player_values_result['success']:
                 sync_results['overall_success'] = False
 
             return sync_results
@@ -234,6 +259,7 @@ class SyncService:
         from app.logic.history import backfill_playoffs, backfill_matchups, backfill_player_stats
         from app.logic.transactions import backfill_all_transactions
         from app.scripts.backfill_draft_picks import backfill_draft_picks
+        from app.logic.player_values.sync import backfill_ktc_history
 
         # dataset -> (callable, accepts_year, sync_status_item)
         runners = {
@@ -242,6 +268,7 @@ class SyncService:
             'player_stats': (backfill_player_stats, True, 'player_stats'),
             'draft_picks': (backfill_draft_picks, False, 'draft_picks'),
             'transactions': (backfill_all_transactions, False, 'transactions'),
+            'ktc': (backfill_ktc_history, False, 'player_values'),
         }
         order = ['playoffs', 'matchups', 'player_stats', 'draft_picks', 'transactions'] if dataset == 'all' else [dataset]
 

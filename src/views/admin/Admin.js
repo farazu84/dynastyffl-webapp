@@ -366,6 +366,7 @@ const Admin = () => {
                             <option value="draft_picks">Draft picks</option>
                             <option value="transactions">Transactions</option>
                             <option value="all">All datasets</option>
+                            <option value="ktc">KTC value history (~20 min, ignores year)</option>
                         </select>
                         <input
                             type="number"

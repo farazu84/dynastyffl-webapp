@@ -209,6 +209,43 @@ def make_draft_pick(db, season, round_, original_roster_id, pick_no, player_slee
     return dp
 
 
+# Weekly stats, matchups and playoff brackets (used by champion and player-profile tests).
+
+def seed_playoff(db, year, round_, matchup_id, roster, opponent, winner,
+                 bracket='winners', loser=None, placement=None):
+    from app.models.playoff_matchups import PlayoffMatchups
+    m = PlayoffMatchups(
+        year=year, round=round_, bracket=bracket, sleeper_matchup_id=matchup_id,
+        sleeper_roster_id=roster, opponent_sleeper_roster_id=opponent,
+        winner_sleeper_roster_id=winner, loser_sleeper_roster_id=loser,
+        placement=placement,
+    )
+    db.session.add(m)
+    return m
+
+
+def seed_matchup(db, year, week, matchup_id, roster, opponent, points_for, points_against):
+    from app.models.matchups import Matchups
+    m = Matchups(
+        year=year, week=week, sleeper_matchup_id=matchup_id,
+        sleeper_roster_id=roster, opponent_sleeper_roster_id=opponent,
+        points_for=points_for, points_against=points_against, completed=True,
+    )
+    db.session.add(m)
+    return m
+
+
+def seed_stat(db, year, week, roster, player_sleeper_id, points, is_starter, played=None):
+    from app.models.player_weekly_stats import PlayerWeeklyStats
+    s = PlayerWeeklyStats(
+        year=year, week=week, sleeper_roster_id=roster,
+        player_sleeper_id=player_sleeper_id, points=points, is_starter=is_starter,
+        played=played,
+    )
+    db.session.add(s)
+    return s
+
+
 def make_league_state(db, year=2024, week=5):
     from app.models.league_state import LeagueState
     ls = LeagueState(league_state_id=1, year=year, week=week, current=True)

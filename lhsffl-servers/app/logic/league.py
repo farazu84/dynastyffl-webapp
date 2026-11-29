@@ -328,9 +328,17 @@ def synchronize_matchups():
             else:
                 print(f"Warning: No matchup record found for roster {team2['roster_id']} in week {league_state.week}")
         
+        # Weeks before the current one are over: mark them completed (this sync only ever
+        # touches the current week, so earlier weeks were never flagged otherwise).
+        Matchups.query.filter(
+            Matchups.year == league_state.year,
+            Matchups.week < league_state.week,
+            Matchups.completed.is_(False),
+        ).update({Matchups.completed: True}, synchronize_session=False)
+
         # Commit all changes
         db.session.commit()
-        
+
         print(f"Successfully updated {updated_count} matchup records for week {league_state.week}")
         
         return {

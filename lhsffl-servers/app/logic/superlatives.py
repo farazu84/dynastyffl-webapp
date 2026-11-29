@@ -430,7 +430,15 @@ def _played_year_weeks():
     rows = (db.session.query(Matchups.year, Matchups.week)
             .filter(Matchups.completed.is_(True))
             .distinct().all())
-    return [(y, w) for y, w in rows]
+    played = {(y, w) for y, w in rows}
+
+    # The daily matchup sync doesn't always flag finished weeks as completed, so every
+    # week of the current season before the current (in-progress) week counts as played.
+    from app.models.league_state import LeagueState
+    current = LeagueState.query.filter_by(current=True).first()
+    if current and current.week:
+        played.update((current.year, w) for w in range(1, current.week))
+    return sorted(played)
 
 
 def _team_namer(roster_ids):

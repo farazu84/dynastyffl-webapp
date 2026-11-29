@@ -1,4 +1,5 @@
 import React from 'react';
+import PlayerLink from '../player/PlayerLink';
 
 // Standard starting slots before the FLEX kicks in
 const POSITION_LIMITS = { QB: 1, RB: 2, WR: 3, TE: 1, K: 1 };
@@ -63,9 +64,15 @@ const RosterRow = React.memo(({ player, slot }) => {
             <div className="roster-player-cell">
                 <div className="roster-avatar">{initials}</div>
                 <div className="roster-player-info">
-                    <span className="roster-player-name">
-                        {player.first_name} {player.last_name}
-                    </span>
+                    {player.sleeper_id ? (
+                        <PlayerLink sleeperId={player.sleeper_id} className="roster-player-name roster-player-link">
+                            {player.first_name} {player.last_name}
+                        </PlayerLink>
+                    ) : (
+                        <span className="roster-player-name">
+                            {player.first_name} {player.last_name}
+                        </span>
+                    )}
                     {player.college && (
                         <span className="roster-player-sub">{player.college}</span>
                     )}
