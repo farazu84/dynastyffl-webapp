@@ -1,8 +1,5 @@
-/**
- * Pure helpers for the player value chart. The SVG draws in a fixed 1000x300 viewBox
- * stretched to the container; overlays (tooltip, markers, ticks) are positioned in %.
- */
-
+// The SVG draws in a fixed viewBox stretched to its container; overlays (tooltip,
+// markers, ticks) are positioned in % so they line up at any size.
 export const VIEW_W = 1000;
 export const VIEW_H = 300;
 const DAY_MS = 86400000;

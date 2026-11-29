@@ -1,14 +1,3 @@
-"""Match KTC players to Sleeper players. The first step that succeeds wins:
-
-1. KTC_SLEEPER_OVERRIDES (hand-maintained, for the rare miss)
-2. The DynastyProcess ID file (ktc_id -> sleeper_id)
-3. Birthday + position + last name against our Players table
-4. Exact name + position, when exactly one player fits and the birthdays don't disagree
-
-Steps 3 and 4 never hand out a Sleeper id another KTC player already holds, and never
-guess between several candidates. Anything still unmatched is logged by the sync so it
-can be added to the overrides.
-"""
 import re
 import unicodedata
 from collections import defaultdict
@@ -59,7 +48,8 @@ class PlayerIndex:
 
 
 def match_by_ids(ktc_player_id, dp_map, overrides=None):
-    """Steps 1 and 2. Returns (sleeper_id, method) or (None, None)."""
+    """Match a KTC player by id: KTC_SLEEPER_OVERRIDES first, then the DynastyProcess ID
+    file (ktc_id -> sleeper_id). Returns (sleeper_id, method) or (None, None)."""
     overrides = KTC_SLEEPER_OVERRIDES if overrides is None else overrides
     if ktc_player_id in overrides:
         return overrides[ktc_player_id], 'override'
@@ -69,7 +59,10 @@ def match_by_ids(ktc_player_id, dp_map, overrides=None):
 
 
 def match_fallback(name, position, birthday, index, claimed=frozenset()):
-    """Steps 3 and 4. Returns (sleeper_id, 'birthdate' | 'name') or (None, None).
+    """Match a KTC player against our Players table when no id match exists: birthday +
+    position + last name first, then exact name + position when exactly one player fits
+    and the birthdays don't disagree. Never guesses between several candidates.
+    Returns (sleeper_id, 'birthdate' | 'name') or (None, None).
 
     claimed: Sleeper ids already matched to other KTC players; never reused.
     """

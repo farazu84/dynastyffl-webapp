@@ -1,8 +1,3 @@
-"""Daily player-value sync and the one-time KTC history backfill.
-
-sync_player_values()  -- daily step in SyncService.full_sync
-backfill_ktc_history() -- the 'ktc' backfill dataset: same steps, but backfills every pending player
-"""
 import logging
 from datetime import datetime
 
@@ -224,7 +219,7 @@ def sync_fantasycalc():
 
 
 def sync_player_values(ktc_kwargs=None):
-    """Run KTC then FantasyCalc. One failing never stops the other; any failure raises
+    """Daily step in SyncService.full_sync. Runs KTC then FantasyCalc. One failing never stops the other; any failure raises
     at the end so the sync is recorded as failed."""
     result, errors = {}, []
     for name, fn, kwargs in (('ktc', sync_ktc, ktc_kwargs or {}),
@@ -241,5 +236,6 @@ def sync_player_values(ktc_kwargs=None):
 
 
 def backfill_ktc_history():
-    """One-time backfill: everything sync_player_values does, with no per-run limits."""
+    """The 'ktc' backfill dataset: everything sync_player_values does, with no per-run
+    limits, so every pending player's history is backfilled."""
     return sync_player_values(ktc_kwargs={'backfill_limit': None, 'birthday_limit': None})

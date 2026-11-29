@@ -1,4 +1,3 @@
-"""Data for the player profile page: header info, value history and league trades."""
 from collections import defaultdict
 from datetime import date
 
@@ -98,7 +97,8 @@ def league_trades(sleeper_id):
 
 
 def get_value_history(sleeper_id, source='ktc'):
-    """Return the profile payload, or None if the player doesn't exist."""
+    """Daily value points plus league trade markers for the value chart, or None if the
+    player doesn't exist."""
     player = Players.query.filter_by(sleeper_id=sleeper_id).first()
     if player is None:
         return None

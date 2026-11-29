@@ -1,15 +1,3 @@
-"""League production for the player profile: weekly rows, career table, game logs,
-position ranks, per-team stints and championships.
-
-All numbers come from PlayerWeeklyStats, which only has rows for weeks a player was on
-a league roster. Unplayed league weeks (Sleeper pre-populates future weeks with zero
-rows) are excluded using the league's completed matchups.
-
-A "game" is a week he actually played in the NFL (the `played` flag from Sleeper's
-weekly stats): byes, injuries and inactive weeks don't count toward games, PPG, starts or
-points per start, though they still count as weeks on a roster. Rows synced before the
-flag existed have played = NULL; for those, scoring any points counts as playing.
-"""
 import time
 from collections import OrderedDict, defaultdict
 
@@ -27,7 +15,11 @@ _rank_cache = {}
 
 
 def played_weeks_by_year():
-    """{year: sorted [week]} for every week the league has completed."""
+    """{year: sorted [week]} for every week the league has completed.
+
+    Sleeper pre-populates future weeks with zero rows, so profile stats only count
+    PlayerWeeklyStats rows that fall in one of these weeks.
+    """
     weeks = defaultdict(set)
     for year, week in _played_year_weeks():
         weeks[year].add(week)
@@ -44,7 +36,12 @@ def weekly_rows(sleeper_id, played):
 
 
 def did_play(row):
-    """Played an NFL game that week. Falls back to "scored points" until the flag is synced."""
+    """Whether he played an NFL game that week, from Sleeper's weekly stats (gp > 0).
+
+    Byes, injuries and inactive weeks don't count toward games, PPG, starts or points per
+    start, though they still count as weeks on a roster. Rows synced before the flag
+    existed have played = NULL; for those, scoring any points counts as playing.
+    """
     if row.played is not None:
         return bool(row.played)
     return float(row.points or 0) != 0

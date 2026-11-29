@@ -1,4 +1,3 @@
-"""Pure parsers for KeepTradeCut pages. No network or database access here."""
 import json
 import re
 from datetime import date, datetime, timezone

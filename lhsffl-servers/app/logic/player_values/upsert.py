@@ -1,7 +1,3 @@
-"""Bulk upsert into PlayerValueHistory on the UNIQUE (source, sleeper_id, date) key.
-
-MySQL in production, SQLite in tests, so the statement is built for whichever is live.
-"""
 from app import db
 from app.models.player_value_history import PlayerValueHistory
 
@@ -10,6 +6,7 @@ _UPDATE_COLUMNS = ('value', 'overall_rank', 'positional_rank')
 
 
 def _upsert_statement():
+    """INSERT ... ON CONFLICT for the live dialect: MySQL in production, SQLite in tests."""
     table = PlayerValueHistory.__table__
     dialect = db.engine.dialect.name
     if dialect == 'mysql':
@@ -27,7 +24,7 @@ def _upsert_statement():
 
 
 def upsert_values(rows):
-    """Insert or update value rows (dicts with source, sleeper_id, date, value,
+    """Insert or update on the UNIQUE (source, sleeper_id, date) key, value rows (dicts with source, sleeper_id, date, value,
     overall_rank, positional_rank). Commits. Returns the number of rows sent."""
     if not rows:
         return 0

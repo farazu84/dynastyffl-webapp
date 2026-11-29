@@ -1,5 +1,3 @@
-"""League history for the player profile: how he entered the league (draft), every
-trade with the full assets for every side, and waiver / free-agent adds and drops."""
 from datetime import date, datetime, timedelta
 
 from app.models.draft_picks import DraftPicks

@@ -1,6 +1,3 @@
-/**
- * Pure formatting helpers for the player profile modal.
- */
 import { ordinal, formatDuration } from '../../utils/formatters';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

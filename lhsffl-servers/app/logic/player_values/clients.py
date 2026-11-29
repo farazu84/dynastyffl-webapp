@@ -1,8 +1,3 @@
-"""HTTP access to KeepTradeCut, DynastyProcess and FantasyCalc.
-
-KTC has no official API. We only read its normal public pages, spaced at least
-KTC_REQUEST_DELAY_SECONDS apart, and never its protected bulk endpoints.
-"""
 import csv
 import io
 import logging
@@ -32,7 +27,11 @@ TIMEOUT_SECONDS = 30
 
 
 class KtcClient:
-    """Fetches KTC pages, never faster than one request every KTC_REQUEST_DELAY_SECONDS."""
+    """Fetches KTC pages, never faster than one request every KTC_REQUEST_DELAY_SECONDS.
+
+    KTC has no official API, so this only reads its normal public pages, never its
+    protected bulk endpoints.
+    """
 
     def __init__(self, delay_seconds=KTC_REQUEST_DELAY_SECONDS, session=None):
         self.delay_seconds = delay_seconds
