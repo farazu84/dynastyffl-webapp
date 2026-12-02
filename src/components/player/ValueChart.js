@@ -4,6 +4,7 @@ import {
     VIEW_W, VIEW_H, availableRanges, filterRange, buildScales, linePath, areaPath,
     nearestIndex, monthTicks, changeSummary, formatDay, formatNumber, parseDay,
 } from './chartMath';
+import { historyKind } from './profileFormat';
 import '../../styles/ValueChart.css';
 
 const SwapIcon = ({ size = 14, color = 'currentColor' }) => (
@@ -14,18 +15,60 @@ const SwapIcon = ({ size = 14, color = 'currentColor' }) => (
     </svg>
 );
 
+// Moves closer than this (percent of the chart width) share one marker so they don't overlap.
+const GROUP_PCT = 4;
+// When moves share a marker, it shows the most important one's icon.
+const MOVE_PRIORITY = ['trade', 'startup_draft', 'rookie_draft', 'expansion', 'waiver', 'free_agent',
+    'expansion_loss', 'drop'];
+const MAX_LISTED = 4;
+
+const priority = (type) => {
+    const i = MOVE_PRIORITY.indexOf(type);
+    return i === -1 ? MOVE_PRIORITY.length : i;
+};
+
+// Drafts have no date on record and sit on May 1 of their season.
+const moveDate = (m) => (m.estimated_date ? `${new Date(m.t).getUTCFullYear()} season` : formatDay(m.t));
+
+/** Visible moves grouped into markers: [{key, left, lead, moves, trade, point}]. */
+const groupMoves = (moves, visible, scales) => {
+    const groups = [];
+    moves
+        .map((m) => ({ ...m, t: parseDay(m.date) }))
+        .filter((m) => m.t >= scales.t0 && m.t <= scales.t1)
+        .sort((a, b) => a.t - b.t)
+        .forEach((m) => {
+            const left = scales.pct(m.t);
+            const group = groups[groups.length - 1];
+            if (group && left - group.left < GROUP_PCT) group.moves.push(m);
+            else groups.push({ left, moves: [m] });
+        });
+    return groups.map((g) => {
+        const lead = g.moves.reduce((best, m) => (priority(m.type) < priority(best.type) ? m : best));
+        return {
+            key: `${g.moves[0].t}-${g.moves[0].type}-${g.moves[0].transaction_id}`,
+            left: g.left,
+            moves: g.moves,
+            lead,
+            trade: g.moves.find((m) => m.type === 'trade' && m.transaction_id),
+            point: visible[nearestIndex(visible, lead.t)],
+        };
+    });
+};
+
 /**
- * Daily trade-value line chart with hover details and league trade markers.
+ * Daily trade-value line chart with hover details and league move markers (drafts,
+ * trades, adds, drops).
  *
  * points:   [{t, v, pr, or}] sorted by t (see toChartPoints)
- * trades:   [{transaction_id, date, from_team, to_team}]
+ * moves:    [{type, date, estimated_date, title, transaction_id}]
  * position: 'QB' | 'RB' | 'WR' | 'TE' — sets the line color and rank prefix
  */
-const ValueChart = ({ points, trades = [], position, compact = false }) => {
+const ValueChart = ({ points, moves = [], position, compact = false }) => {
     const ranges = useMemo(() => availableRanges(points), [points]);
     const [rangeKey, setRangeKey] = useState('6M');
     const [hoverIndex, setHoverIndex] = useState(null);
-    const [activeTrade, setActiveTrade] = useState(null);
+    const [activeMove, setActiveMove] = useState(null);
 
     const range = ranges.find((r) => r.key === rangeKey) || ranges[0];
     const visible = useMemo(() => filterRange(points, range.days), [points, range]);
@@ -36,19 +79,12 @@ const ValueChart = ({ points, trades = [], position, compact = false }) => {
         [scales, range.key, compact]);
     const change = useMemo(() => changeSummary(visible), [visible]);
 
-    const visibleTrades = useMemo(() => trades
-        .map((tr) => {
-            const t = parseDay(tr.date);
-            const p = visible[nearestIndex(visible, t)];
-            return { ...tr, t, left: scales.pct(t), point: p };
-        })
-        .filter((tr) => tr.t >= scales.t0 && tr.t <= scales.t1),
-    [trades, visible, scales]);
+    const markers = useMemo(() => groupMoves(moves, visible, scales), [moves, visible, scales]);
 
     const pickRange = (key) => {
         setRangeKey(key);
         setHoverIndex(null);
-        setActiveTrade(null);
+        setActiveMove(null);
     };
 
     const handleMove = useCallback((e) => {
@@ -110,32 +146,68 @@ const ValueChart = ({ points, trades = [], position, compact = false }) => {
                         onMouseMove={handleMove} onMouseLeave={clearHover}
                         onTouchStart={handleMove} onTouchMove={handleMove} onTouchEnd={clearHover} />
 
-                    {visibleTrades.map((tr) => {
-                        const active = activeTrade === tr.transaction_id;
-                        const label = `${tr.from_team || 'Unknown'} → ${tr.to_team || 'Unknown'}`;
+                    {markers.map((mk) => {
+                        const active = activeMove === mk.key;
+                        const kind = historyKind(mk.lead.type);
+                        const single = mk.moves.length === 1;
+                        const summary = mk.moves.map((m) => `${historyKind(m.type).label} on ${moveDate(m)}: ${m.title}`).join('; ');
+                        const show = () => setActiveMove(mk.key);
+                        const hide = () => setActiveMove(null);
+                        const handlers = { onMouseEnter: show, onMouseLeave: hide, onFocus: show, onBlur: hide };
+                        const dot = (
+                            <span className="value-chart-move-dot">
+                                {mk.lead.type === 'trade' ? <SwapIcon /> : kind.icon}
+                                {!single && <span className="value-chart-move-count">{mk.moves.length}</span>}
+                            </span>
+                        );
                         return (
-                            <React.Fragment key={tr.transaction_id}>
-                                <div className="value-chart-trade-line" style={{ left: `${tr.left}%` }} />
-                                <Link to={`/archive/trades/${tr.transaction_id}`} className="value-chart-trade-marker"
-                                    style={{ left: `${tr.left}%` }}
-                                    aria-label={`League trade on ${formatDay(tr.t)}: ${label}. Open trade tree.`}
-                                    onMouseEnter={() => setActiveTrade(tr.transaction_id)}
-                                    onMouseLeave={() => setActiveTrade(null)}
-                                    onFocus={() => setActiveTrade(tr.transaction_id)}
-                                    onBlur={() => setActiveTrade(null)}>
-                                    <span className="value-chart-trade-dot"><SwapIcon /></span>
-                                </Link>
+                            <React.Fragment key={mk.key}>
+                                <div className={`value-chart-move-line is-${kind.tone}`} style={{ left: `${mk.left}%` }} />
+                                {mk.trade ? (
+                                    <Link to={`/archive/trades/${mk.trade.transaction_id}`} {...handlers}
+                                        className={`value-chart-move-marker is-${kind.tone}`} style={{ left: `${mk.left}%` }}
+                                        aria-label={`${summary}. Open trade tree.`}>
+                                        {dot}
+                                    </Link>
+                                ) : (
+                                    <button type="button" {...handlers} onClick={() => setActiveMove(active ? null : mk.key)}
+                                        className={`value-chart-move-marker is-${kind.tone}`} style={{ left: `${mk.left}%` }}
+                                        aria-label={summary}>
+                                        {dot}
+                                    </button>
+                                )}
                                 {active && (
-                                    <div className={`value-chart-popover value-chart-trade-popover${tr.left > 60 ? ' is-left' : ''}`}
-                                        style={{ left: `${tr.left}%` }}>
-                                        <div className="value-chart-popover-kicker">League trade · {formatDay(tr.t)}</div>
-                                        <div className="value-chart-popover-title">{label}</div>
-                                        {tr.point && (
+                                    <div className={`value-chart-popover value-chart-move-popover is-${kind.tone}${mk.left > 60 ? ' is-left' : ''}`}
+                                        style={{ left: `${mk.left}%` }}>
+                                        {single ? (
+                                            <>
+                                                <div className="value-chart-popover-kicker">{kind.label} · {moveDate(mk.lead)}</div>
+                                                <div className="value-chart-popover-title">{mk.lead.title}</div>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <div className="value-chart-popover-kicker">{mk.moves.length} moves</div>
+                                                <ul className="value-chart-move-list">
+                                                    {mk.moves.slice(0, MAX_LISTED).map((m) => (
+                                                        <li key={`${m.type}-${m.transaction_id}-${m.t}`}>
+                                                            <span className={`value-chart-move-kind is-${historyKind(m.type).tone}`}>
+                                                                {historyKind(m.type).label} · {moveDate(m)}
+                                                            </span>
+                                                            {m.title}
+                                                        </li>
+                                                    ))}
+                                                    {mk.moves.length > MAX_LISTED && (
+                                                        <li className="value-chart-move-more">and {mk.moves.length - MAX_LISTED} more</li>
+                                                    )}
+                                                </ul>
+                                            </>
+                                        )}
+                                        {mk.point && (
                                             <div className="value-chart-popover-meta">
-                                                Value that day: {formatNumber(tr.point.v)} · {rankLabel(tr.point.pr)}
+                                                {mk.lead.estimated_date ? 'Value then' : 'Value that day'}: {formatNumber(mk.point.v)} · {rankLabel(mk.point.pr)}
                                             </div>
                                         )}
-                                        <div className="value-chart-popover-cta">Click to open the trade tree</div>
+                                        {mk.trade && <div className="value-chart-popover-cta">Click to open the trade tree</div>}
                                     </div>
                                 )}
                             </React.Fragment>

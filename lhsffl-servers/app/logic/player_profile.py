@@ -1,13 +1,10 @@
-from collections import defaultdict
 from datetime import date
 
-from app import db
 from app.models.players import Players
 from app.models.player_value_history import PlayerValueHistory
 from app.models.teams import Teams
-from app.models.transactions import Transactions
-from app.models.transaction_players import TransactionPlayers
 from app.logic.player_values.ktc_parse import parse_date
+from app.logic.contracts.summary import contract_summary
 
 ATTRIBUTION = {
     'ktc': {'name': 'KeepTradeCut', 'url': 'https://keeptradecut.com'},
@@ -59,45 +56,23 @@ def value_points(sleeper_id, source):
     } for r in rows]
 
 
-def league_trades(sleeper_id):
-    """Completed league trades that moved this player, oldest first."""
-    moves = (db.session.query(Transactions, TransactionPlayers)
-             .join(TransactionPlayers, TransactionPlayers.transaction_id == Transactions.transaction_id)
-             .filter(TransactionPlayers.player_sleeper_id == sleeper_id,
-                     Transactions.type == 'trade',
-                     Transactions.status == 'complete')
-             .all())
-
-    by_txn = defaultdict(lambda: {'from': None, 'to': None, 'txn': None})
-    for txn, move in moves:
-        entry = by_txn[txn.transaction_id]
-        entry['txn'] = txn
-        entry['to' if move.action == 'add' else 'from'] = move.sleeper_roster_id
-
-    roster_ids = {rid for e in by_txn.values() for rid in (e['from'], e['to']) if rid is not None}
-    names = {t.sleeper_roster_id: t.team_name
-             for t in Teams.query.filter(Teams.sleeper_roster_id.in_(roster_ids)).all()} if roster_ids else {}
-
-    def team_name(rid):
-        return None if rid is None else names.get(rid, f'Roster {rid}')
-
-    trades = []
-    for txn_id, e in by_txn.items():
-        when = e['txn'].created_at or e['txn'].status_updated_at
+def league_moves(sleeper_id):
+    """Every league move for the value chart: drafts, trades, adds and drops, oldest
+    first. Drafts have no date in our data, so they're placed on May 1 of their season."""
+    from app.logic.player_history import build_history
+    moves = []
+    for item in build_history(sleeper_id, _team_lookup()):
+        when = item['date'] or (f"{item['season']}-05-01" if item.get('season') else None)
         if when is None:
             continue
-        trades.append({
-            'transaction_id': txn_id,
-            'date': when.date().isoformat(),
-            'from_team': team_name(e['from']),
-            'to_team': team_name(e['to']),
-        })
-    trades.sort(key=lambda t: t['date'])
-    return trades
+        moves.append({'type': item['type'], 'date': when, 'estimated_date': item['date'] is None,
+                      'title': item['title'], 'transaction_id': item['transaction_id']})
+    moves.sort(key=lambda m: m['date'])
+    return moves
 
 
 def get_value_history(sleeper_id, source='ktc'):
-    """Daily value points plus league trade markers for the value chart, or None if the
+    """Daily value points plus league move markers for the value chart, or None if the
     player doesn't exist."""
     player = Players.query.filter_by(sleeper_id=sleeper_id).first()
     if player is None:
@@ -115,7 +90,7 @@ def get_value_history(sleeper_id, source='ktc'):
         'source': source,
         'current': current,
         'points': points,
-        'trades': league_trades(sleeper_id),
+        'moves': league_moves(sleeper_id),
         'attribution': ATTRIBUTION[source],
     }
 
@@ -258,6 +233,7 @@ def get_player_profile(sleeper_id):
         'titles': titles,
         'honors': honors,
         'ktc': ktc_summary(sleeper_id),
+        'contract': contract_summary(sleeper_id),
         'season': career['seasons'][0] if career['seasons'] else None,
         'recent': player_stats.recent_form(rows),
         'latest_move': latest_move(history, player.team_id),

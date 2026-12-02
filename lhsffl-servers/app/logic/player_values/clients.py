@@ -57,15 +57,30 @@ class KtcClient:
         return self._get(KTC_PLAYER_PATH.format(slug=slug))
 
 
-def fetch_dynastyprocess_ktc_map():
-    """Return {ktc_player_id: sleeper_id} from the DynastyProcess player ID file."""
+def fetch_dynastyprocess_rows():
+    """Rows (dicts) of the DynastyProcess player ID file, which maps ids across sites."""
     resp = requests.get(DYNASTYPROCESS_IDS_URL, headers=HEADERS, timeout=TIMEOUT_SECONDS)
     resp.raise_for_status()
+    return list(csv.DictReader(io.StringIO(resp.text)))
+
+
+def fetch_dynastyprocess_ktc_map():
+    """Return {ktc_player_id: sleeper_id} from the DynastyProcess player ID file."""
     mapping = {}
-    for row in csv.DictReader(io.StringIO(resp.text)):
+    for row in fetch_dynastyprocess_rows():
         ktc_id, sleeper_id = row.get('ktc_id'), row.get('sleeper_id')
         if ktc_id and sleeper_id and ktc_id.isdigit() and sleeper_id.isdigit():
             mapping[int(ktc_id)] = int(sleeper_id)
+    return mapping
+
+
+def fetch_dynastyprocess_gsis_map():
+    """Return {sleeper_id: gsis_id} (the NFL's player id) from the DynastyProcess ID file."""
+    mapping = {}
+    for row in fetch_dynastyprocess_rows():
+        sleeper_id, gsis_id = (row.get('sleeper_id') or '').strip(), (row.get('gsis_id') or '').strip()
+        if sleeper_id.isdigit() and gsis_id and gsis_id != 'NA':
+            mapping[int(sleeper_id)] = gsis_id
     return mapping
 
 

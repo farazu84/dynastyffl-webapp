@@ -11,7 +11,7 @@ class SyncStatus(db.Model):
 
     sync_item = db.Column(db.Enum(
         'teams', 'league_state', 'players', 'matchups', 'transactions',
-        'playoffs', 'player_stats', 'draft_picks', 'backfill', 'player_values'
+        'playoffs', 'player_stats', 'draft_picks', 'backfill', 'player_values', 'contracts'
     ), nullable=False)
 
     timestamp = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)

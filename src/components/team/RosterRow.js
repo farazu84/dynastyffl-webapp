@@ -55,8 +55,8 @@ const RosterRow = React.memo(({ player, slot }) => {
     const initials = getAvatarLabel(player);
     const status = getStatus(player);
 
-    return (
-        <div className="roster-row">
+    const cells = (
+        <>
             <div className="roster-slot">
                 <span className="roster-slot-badge">{slot}</span>
             </div>
@@ -64,15 +64,9 @@ const RosterRow = React.memo(({ player, slot }) => {
             <div className="roster-player-cell">
                 <div className="roster-avatar">{initials}</div>
                 <div className="roster-player-info">
-                    {player.sleeper_id ? (
-                        <PlayerLink sleeperId={player.sleeper_id} className="roster-player-name roster-player-link">
-                            {player.first_name} {player.last_name}
-                        </PlayerLink>
-                    ) : (
-                        <span className="roster-player-name">
-                            {player.first_name} {player.last_name}
-                        </span>
-                    )}
+                    <span className="roster-player-name">
+                        {player.first_name} {player.last_name}
+                    </span>
                     {player.college && (
                         <span className="roster-player-sub">{player.college}</span>
                     )}
@@ -87,7 +81,16 @@ const RosterRow = React.memo(({ player, slot }) => {
                     {status.label}
                 </span>
             </div>
-        </div>
+        </>
+    );
+
+    // The whole row opens the player profile (it highlights as one unit on hover)
+    return player.sleeper_id ? (
+        <PlayerLink sleeperId={player.sleeper_id} className="roster-row roster-row--link">
+            {cells}
+        </PlayerLink>
+    ) : (
+        <div className="roster-row">{cells}</div>
     );
 });
 

@@ -41,7 +41,7 @@ const ValueTab = ({ profile, sleeperId, compact }) => {
     if (error) chart = <p className="pp-empty is-error">Couldn’t load value history: {error}</p>;
     else if (!history) chart = <p className="pp-empty">Loading values…</p>;
     else if (!points.length) chart = <p className="pp-empty">No KeepTradeCut value history for this player yet. KTC only ranks roughly the top 500 dynasty players.</p>;
-    else chart = <ValueChart points={points} trades={history.trades} position={player.position} compact={compact} />;
+    else chart = <ValueChart points={points} moves={history.moves} position={player.position} compact={compact} />;
 
     return (
         <div className="pp-value">

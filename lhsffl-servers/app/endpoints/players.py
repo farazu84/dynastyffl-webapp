@@ -4,6 +4,7 @@ from app.logic.player_profile import get_value_history, get_player_profile, ATTR
 # Imported so the model is registered at app startup (db.create_all in tests); the
 # sync code that uses it is only imported lazily.
 from app.models.ktc_players import KtcPlayers  # noqa: F401
+from app.models.player_contracts import PlayerContracts, PlayerContractYears  # noqa: F401
 
 players = Blueprint('players', __name__)
 

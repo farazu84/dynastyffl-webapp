@@ -6,6 +6,7 @@ import OverviewTab from './OverviewTab';
 import ValueTab from './ValueTab';
 import StatsTab from './StatsTab';
 import HistoryTab from './HistoryTab';
+import ContractTab from './ContractTab';
 
 const COMPACT_QUERY = '(max-width: 600px)';
 
@@ -13,6 +14,7 @@ const TABS = [
     { key: 'overview', label: 'Overview' },
     { key: 'value', label: 'Value' },
     { key: 'stats', label: 'Stats' },
+    { key: 'contract', label: 'Contract' },
     { key: 'history', label: 'History' },
 ];
 
@@ -35,7 +37,7 @@ const useIsCompact = () => {
     return compact;
 };
 
-/** Player profile: header + Overview / Value / Stats / History tabs. Rendered inside PlayerProfileModal. */
+/** Player profile: header + Overview / Value / Stats / Contract / History tabs. Rendered inside PlayerProfileModal. */
 const PlayerProfile = ({ sleeperId, titleId }) => {
     const compact = useIsCompact();
     const [profile, setProfile] = useState(null);
@@ -94,6 +96,7 @@ const PlayerProfile = ({ sleeperId, titleId }) => {
                 {tab === 'overview' && <OverviewTab profile={profile} />}
                 {tab === 'value' && <ValueTab profile={profile} sleeperId={sleeperId} compact={compact} />}
                 {tab === 'stats' && <StatsTab profile={profile} />}
+                {tab === 'contract' && <ContractTab profile={profile} compact={compact} />}
                 {tab === 'history' && <HistoryTab profile={profile} />}
             </div>
         </div>

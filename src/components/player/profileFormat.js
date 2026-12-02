@@ -77,7 +77,17 @@ export const HISTORY_KINDS = {
     expansion_loss: { label: 'Expansion draft', icon: 'EX', tone: 'muted' },
     waiver: { label: 'Waiver claim', icon: '+', tone: 'green' },
     free_agent: { label: 'Free agent', icon: '+', tone: 'green' },
-    drop: { label: 'Dropped', icon: '−', tone: 'muted' },
+    drop: { label: 'Dropped', icon: '−', tone: 'red' },
 };
 
 export const historyKind = (type) => HISTORY_KINDS[type] || { label: type, icon: '•', tone: 'muted' };
+
+// Whole dollars -> "$35.0M", "$750K", "$0"; null -> "—". `signed` adds a + to positive amounts.
+export const formatDollars = (n, { signed = false } = {}) => {
+    if (n == null) return '—';
+    const abs = Math.abs(n);
+    // 999,500+ rounds to 1000K, so it gets the M format too.
+    const body = abs >= 999500 ? `$${(abs / 1e6).toFixed(1)}M` : abs >= 1e3 ? `$${Math.round(abs / 1e3)}K` : `$${abs}`;
+    const sign = n < 0 ? '−' : signed && n > 0 ? '+' : '';
+    return `${sign}${body}`;
+};

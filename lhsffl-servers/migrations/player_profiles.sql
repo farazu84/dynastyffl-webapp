@@ -37,3 +37,55 @@ ALTER TABLE SyncStatus
 
 ALTER TABLE PlayerWeeklyStats
     ADD COLUMN played BOOLEAN DEFAULT NULL AFTER is_starter;
+
+-- NFL contracts (Over The Cap via nflverse), QB/RB/WR/TE/K. Money is whole dollars.
+-- Both tables are fully replaced by the daily contracts sync.
+CREATE TABLE IF NOT EXISTS PlayerContracts (
+    player_contract_id INT unsigned NOT NULL AUTO_INCREMENT,
+    sleeper_id INT unsigned NOT NULL,
+    otc_id INT unsigned NOT NULL,
+    otc_url VARCHAR(255) DEFAULT NULL,
+    seq SMALLINT unsigned NOT NULL,
+    team VARCHAR(64) DEFAULT NULL,
+    contract_type ENUM('Drafted', 'UDFA', 'Extension', 'UFA', 'SFA', 'RFA', 'ERFA',
+                       'Franchise', 'Transition', 'Practice', 'Other') DEFAULT NULL,
+    status ENUM('Active', 'Expired', 'Extended', 'Terminated', 'June 1 Terminated', 'Traded',
+                'Renegotiated', 'Elevated', 'Claimed', 'Reserve', 'Inactive', 'Retired',
+                'Deceased') DEFAULT NULL,
+    year_signed SMALLINT unsigned DEFAULT NULL,
+    years SMALLINT unsigned DEFAULT NULL,
+    total_value BIGINT DEFAULT NULL,
+    apy BIGINT DEFAULT NULL,
+    apy_cap_pct FLOAT DEFAULT NULL,
+    guaranteed BIGINT DEFAULT NULL,
+    amount_earned BIGINT DEFAULT NULL,
+    percent_earned FLOAT DEFAULT NULL,
+    PRIMARY KEY (player_contract_id),
+    UNIQUE KEY uq_player_contract_seq (sleeper_id, seq)
+);
+
+CREATE TABLE IF NOT EXISTS PlayerContractYears (
+    player_contract_year_id INT unsigned NOT NULL AUTO_INCREMENT,
+    sleeper_id INT unsigned NOT NULL,
+    season SMALLINT unsigned NOT NULL,
+    team VARCHAR(64) DEFAULT NULL,
+    base_salary BIGINT DEFAULT NULL,
+    prorated_bonus BIGINT DEFAULT NULL,
+    option_bonus BIGINT DEFAULT NULL,
+    roster_bonus BIGINT DEFAULT NULL,
+    workout_bonus BIGINT DEFAULT NULL,
+    per_game_roster_bonus BIGINT DEFAULT NULL,
+    other_bonus BIGINT DEFAULT NULL,
+    guaranteed_salary BIGINT DEFAULT NULL,
+    cap_number BIGINT DEFAULT NULL,
+    cap_percent FLOAT DEFAULT NULL,
+    cash_paid BIGINT DEFAULT NULL,
+    PRIMARY KEY (player_contract_year_id),
+    UNIQUE KEY uq_player_contract_season (sleeper_id, season)
+);
+
+ALTER TABLE SyncStatus
+    MODIFY COLUMN sync_item ENUM(
+        'teams', 'league_state', 'players', 'matchups', 'transactions',
+        'playoffs', 'player_stats', 'draft_picks', 'backfill', 'player_values', 'contracts'
+    ) NOT NULL;

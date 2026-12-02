@@ -1194,13 +1194,19 @@
     }
 }
 
-/* Roster player name links to the player profile */
-.roster-player-link {
+/* Whole roster row links to the player profile */
+.roster-row--link {
     color: inherit;
     text-decoration: none;
+    cursor: pointer;
 }
-.roster-player-link:hover,
-.roster-player-link:focus-visible {
+.roster-row--link:focus-visible {
+    background: var(--field-600);
+    outline: 2px solid var(--gold-hi);
+    outline-offset: -2px;
+}
+.roster-row--link:hover .roster-player-name,
+.roster-row--link:focus-visible .roster-player-name {
     color: var(--gold-hi);
     text-decoration: underline;
 }

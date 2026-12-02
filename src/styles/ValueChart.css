@@ -1,4 +1,4 @@
-/* Value chart (KTC history line chart with hover + league trade markers). */
+/* Value chart (KTC history line chart with hover + league move markers). */
 
 
 .value-chart {
@@ -147,45 +147,98 @@
 .value-chart-tooltip-rank { margin-top: 2px; font-size: 13px; color: var(--silver); }
 .value-chart-tooltip-rank strong { color: var(--ink); font-weight: 600; }
 
-.value-chart-trade-line {
+.value-chart-move-marker,
+.value-chart-move-line,
+.value-chart-move-popover,
+.value-chart-move-kind { --move: var(--muted); }
+.value-chart .is-gold { --move: var(--gold); }
+.value-chart .is-pos { --move: var(--line); }
+.value-chart .is-green { --move: var(--green); }
+.value-chart .is-red { --move: var(--red); }
+.value-chart .is-muted { --move: var(--muted); }
+
+.value-chart-move-line {
     position: absolute;
     top: 0;
     bottom: 0;
-    border-left: 2px dashed rgba(212, 162, 74, .7);
+    border-left: 2px dashed var(--move);
+    opacity: .7;
     pointer-events: none;
 }
-.value-chart-trade-marker {
+.value-chart-move-line.is-muted { opacity: .45; }
+.value-chart-move-marker {
     position: absolute;
     top: -22px;
     width: 44px;
     height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
     transform: translateX(-50%);
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 3;
-    color: var(--gold-hi);
+    color: var(--move);
 }
-.value-chart-trade-dot {
+.value-chart-move-marker.is-gold { color: var(--gold-hi); }
+.value-chart-move-dot {
+    position: relative;
     width: 28px;
     height: 28px;
     border-radius: 50%;
     background: var(--field-900);
-    border: 2px solid var(--gold);
+    border: 2px solid var(--move);
     display: flex;
     align-items: center;
     justify-content: center;
+    font: 700 11px/1 var(--display);
+    letter-spacing: .02em;
     transition: transform .12s ease;
 }
-.value-chart-trade-marker:hover .value-chart-trade-dot,
-.value-chart-trade-marker:focus-visible .value-chart-trade-dot { transform: scale(1.12); }
-.value-chart-trade-popover {
+.value-chart-move-marker:hover .value-chart-move-dot,
+.value-chart-move-marker:focus-visible .value-chart-move-dot { transform: scale(1.12); }
+.value-chart-move-count {
+    position: absolute;
+    top: -6px;
+    right: -8px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--move);
+    color: var(--field-900);
+    font: 700 10px/16px var(--display);
+    text-align: center;
+}
+.value-chart-move-popover {
     top: 28px;
-    border: 1px solid var(--gold);
+    border: 1px solid var(--move);
     transform: translateX(-14px);
     z-index: 5;
 }
-.value-chart-trade-popover.is-left { transform: translateX(calc(-100% + 14px)); }
+.value-chart-move-popover .value-chart-popover-kicker { color: var(--move); }
+.value-chart-move-popover.is-left { transform: translateX(calc(-100% + 14px)); }
+.value-chart-move-list {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+}
+.value-chart-move-kind {
+    display: block;
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--move);
+}
+.value-chart-move-more { font-weight: 400; color: var(--muted); }
 .value-chart-popover-kicker {
     font-size: 11px;
     letter-spacing: .12em;

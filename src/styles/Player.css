@@ -1,6 +1,9 @@
 /* Player profile modal. Chart styles live in ValueChart.css. */
 
-/* ── Modal shell (overlay, ✕ and gold top bar come from .modal in Header.css) ── */
+/* ── Modal shell (overlay and ✕ come from .modal in Header.css) ── */
+
+/* No crimson/gold accent bar on the profile */
+.modal.player-modal::before { display: none; }
 
 .modal.player-modal {
     max-width: 1040px;
@@ -354,6 +357,119 @@
 .pp-tag--te { background: rgba(255, 217, 61, .18); color: #ffd93d; }
 .pp-tag--faab { background: rgba(74, 222, 128, .14); color: var(--green); }
 
+/* ── Contract ───────────────────────────────────────────────────── */
+
+.pp-contract { display: flex; flex-direction: column; gap: 22px; }
+.pp-contract-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.pp-contract-line { margin: 0; font-size: 14px; line-height: 1.45; color: var(--silver); }
+.pp-contract-line strong { color: var(--ink); }
+.pp-contract-badge {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: rgba(74, 222, 128, .12);
+    border: 1px solid rgba(74, 222, 128, .45);
+    color: var(--green);
+}
+.pp-contract-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.pp-contract-missing { margin: 0; display: block; font-size: 13px; line-height: 1.5; color: var(--silver); }
+.pp-muted { color: var(--muted); }
+
+.pp-tag--now { background: rgba(212, 162, 74, .18); color: var(--gold-hi); }
+.pp-tag--out { background: rgba(74, 222, 128, .14); color: var(--green); }
+.pp-tag--void { background: rgba(201, 210, 226, .12); color: var(--muted); }
+
+.pp-link-button {
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--gold-hi);
+    font: 600 12px var(--body);
+    cursor: pointer;
+}
+.pp-link-button:hover { color: var(--gold); text-decoration: underline; }
+.pp--compact .pp-link-button { min-height: 44px; }
+
+/* Timeline: one bar per season, sized by cap hit */
+.pp-timeline-bars { display: grid; gap: 6px; align-items: end; }
+.pp-tbar { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pp-tbar-fill { border-radius: 3px; background: var(--field-500); border: 1px solid var(--stroke-2); }
+.pp-tbar-year { font: 600 13px var(--mono); color: var(--ink); }
+.pp-tbar-sub { font-size: 12px; color: var(--muted); }
+.pp-tbar.is-paid .pp-tbar-fill { border-color: transparent; }
+.pp-tbar.is-paid .pp-tbar-year { color: var(--muted); }
+.pp-tbar.is-now .pp-tbar-fill { background: var(--stroke-2); outline: 2px solid var(--gold); outline-offset: 2px; }
+.pp-tbar.is-now .pp-tbar-year { color: var(--gold-hi); }
+.pp-tbar.is-now .pp-tbar-sub { color: var(--silver); }
+.pp-tbar.is-out .pp-tbar-fill { background: rgba(74, 222, 128, .2); border-color: rgba(74, 222, 128, .65); }
+.pp-tbar.is-out .pp-tbar-sub { color: var(--green); }
+.pp-tbar.is-void .pp-tbar-fill {
+    background: repeating-linear-gradient(135deg, transparent 0 6px, rgba(134, 150, 179, .14) 6px 12px);
+    border: 1px dashed var(--mute-dim);
+}
+.pp-tbar.is-void .pp-tbar-year { color: var(--muted); }
+
+/* Phones: release list in place of the timeline */
+.pp-release-list { gap: 0; }
+.pp-release-list h3 { margin-bottom: 4px; }
+.pp-release-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    border-top: 1px solid var(--stroke);
+    font-size: 13px;
+    color: var(--silver);
+}
+.pp-release-row.is-out { margin: 0 -16px; padding: 0 16px; background: rgba(74, 222, 128, .06); }
+.pp-release-row.is-void { color: var(--muted); }
+.pp-release-year { flex: 0 0 92px; font: 600 13px var(--mono); color: var(--ink); }
+.pp-release-row.is-out .pp-release-year,
+.pp-release-row.is-out .pp-release-value { color: var(--green); }
+.pp-release-row.is-void .pp-release-year { color: var(--muted); }
+.pp-release-detail { flex: 1 1 auto; min-width: 0; }
+.pp-release-value { font: 600 13px var(--mono); color: var(--muted); }
+.pp-release-note { font-size: 12px; color: var(--muted); }
+.pp-release-list .pp-contract-note { padding-top: 10px; border-top: 1px solid var(--stroke); }
+
+/* Year by year */
+.pp-contract-table { min-width: 760px; }
+.pp-contract-table.is-compact { min-width: 520px; }
+.pp-contract-table .pp-tag { margin-left: 8px; vertical-align: middle; }
+.pp-contract-table tr.is-now { background: rgba(212, 162, 74, .07); }
+.pp-contract-table tr.is-out { background: rgba(74, 222, 128, .06); }
+.pp-contract-table tr.is-void,
+.pp-contract-table tr.is-past { color: var(--muted); }
+.pp-contract-table tr.is-void th,
+.pp-contract-table tr.is-past th { color: var(--muted); }
+.pp-contract-table td.is-up { color: var(--green); }
+.pp-contract-table td.is-muted { color: var(--muted); }
+.pp-table tr.is-active { color: var(--ink); }
+
+/* History cards on phones */
+.pp-deal-cards { display: flex; flex-direction: column; gap: 10px; }
+.pp-deal-card { gap: 6px; padding: 12px 14px; }
+.pp-deal-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.pp-deal-card-title { font-size: 14px; font-weight: 600; }
+.pp-deal-card-money { font: 13px var(--mono); color: var(--silver); }
+.pp-deal-card-sub { font-size: 12px; color: var(--muted); }
+
+.pp-contract-footer {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px 12px;
+    flex-wrap: wrap;
+    padding-top: 12px;
+    border-top: 1px solid var(--stroke);
+    font-size: 13px;
+}
+.pp-contract-footer a { color: var(--gold-hi); text-decoration: none; }
+.pp-contract-footer a:hover { color: var(--gold); text-decoration: underline; }
+.pp--compact .pp-contract-footer { justify-content: flex-start; }
+
 /* ── Value ──────────────────────────────────────────────────────── */
 
 .pp-value { display: flex; flex-direction: column; gap: 16px; }
@@ -462,6 +578,7 @@
 .pp-timeline-kind.is-gold { color: var(--gold); }
 .pp-timeline-kind.is-pos { color: var(--accent); }
 .pp-timeline-kind.is-green { color: var(--green); }
+.pp-timeline-kind.is-red { color: var(--red); }
 .pp-timeline-title { font-size: 15px; font-weight: 600; }
 .pp-timeline-detail { font-size: 12px; color: var(--muted); }
 
@@ -483,6 +600,7 @@
 .pp-dot--gold { border-color: var(--gold); color: var(--gold-hi); }
 .pp-dot--pos { border-color: var(--accent); color: var(--accent); }
 .pp-dot--green { border-color: var(--green); color: var(--green); }
+.pp-dot--red { border-color: var(--red); color: var(--red); }
 
 .pp-team-card {
     background: var(--field-800);

@@ -3,20 +3,20 @@ Tests for trade-tree production analytics (app.logic.transaction_queries.get_ful
 
 Covers the `production` (per-asset) and `production_totals` (per-side) maps attached to each branch
 in teams_data, derived from PlayerWeeklyStats. Starter weeks drive starter_points / games_started /
-ppg; total_points includes bench weeks.
+ppg; total_points includes bench weeks. Only played league weeks (a completed matchup) count, the
+same as the player profile.
 """
 from tests.conftest import (
     make_team, make_player, make_transaction, make_roster, make_player_move, make_league_state,
+    seed_matchup, seed_stat,
 )
 from app.logic.transaction_queries import get_full_trade_tree
 
 
-def seed_stat(db, year, week, roster, player_id, points, is_starter):
-    from app.models.player_weekly_stats import PlayerWeeklyStats
-    db.session.add(PlayerWeeklyStats(
-        year=year, week=week, sleeper_roster_id=roster,
-        player_sleeper_id=player_id, points=points, is_starter=is_starter,
-    ))
+def seed_played_weeks(db, year, weeks):
+    """A completed league matchup in each week, which is what makes a week count as played."""
+    for wk in weeks:
+        seed_matchup(db, year, wk, matchup_id=1, roster=1, opponent=2, points_for=100, points_against=90)
 
 
 class TestTradeTreeProduction:
@@ -48,6 +48,7 @@ class TestTradeTreeProduction:
         # Contamination guard: 102 (side TWO's asset) also has a big week on roster 1 in some
         # unrelated stint. It must NOT count toward side ONE — 102 is not side one's asset.
         seed_stat(db, 2024, 5, 1, 102, 99, True)
+        seed_played_weeks(db, 2024, (1, 2, 3, 5))
         db.session.commit()
 
     def test_per_asset_production(self, db):
@@ -100,6 +101,7 @@ class TestTradeTreeProduction:
         # Unplayed future season: 2026 weeks 1-18 "started" with 0 pts (must be ignored).
         for wk in range(1, 19):
             seed_stat(db, 2026, wk, 1, 101, 0, True)
+        seed_played_weeks(db, 2025, (1, 2, 3))
         db.session.commit()
 
         _origin, teams_data, _pick_meta, _exp = get_full_trade_tree(1)
@@ -108,6 +110,46 @@ class TestTradeTreeProduction:
         assert prod['starter_points'] == 30.0
         assert prod['ppg'] == 10.0
         assert teams_data[1]['production_totals']['games_started'] == 3
+
+    def _seed_one_sided_trade(self, db):
+        make_team(db, team_id=1, sleeper_roster_id=1, team_name='Side One')
+        make_team(db, team_id=2, sleeper_roster_id=2, team_name='Side Two')
+        make_player(db, player_id=101, sleeper_id=101, first_name='Star', last_name='WR', position='WR')
+        make_transaction(db, transaction_id=1, txn_type='trade')
+        make_roster(db, 1, 1)
+        make_roster(db, 1, 2)
+        make_player_move(db, 1, 101, 1, 'add')
+        make_player_move(db, 1, 101, 2, 'drop')
+
+    def test_week_after_league_season_excluded(self, db):
+        # Our season ends at week 17, but Sleeper keeps an NFL week 18 lineup with real points.
+        # No league matchup that week, so it isn't a start (it inflated GS before; Adams +4).
+        make_league_state(db, year=2026, week=5)
+        self._seed_one_sided_trade(db)
+        seed_stat(db, 2025, 17, 1, 101, 10, True, played=True)
+        seed_stat(db, 2025, 18, 1, 101, 20, True, played=True)
+        seed_played_weeks(db, 2025, (17,))
+        db.session.commit()
+
+        prod = get_full_trade_tree(1)[1][1]['production'][101]
+        assert prod['games_started'] == 1
+        assert prod['starter_points'] == 10.0
+        assert prod['total_points'] == 10.0
+
+    def test_started_but_did_not_play_excluded(self, db):
+        # In the lineup but no NFL game that week (bye, inactive): not a start, like the profile.
+        self._seed_one_sided_trade(db)
+        seed_stat(db, 2025, 1, 1, 101, 12, True, played=True)
+        seed_stat(db, 2025, 2, 1, 101, 0, True, played=False)
+        seed_stat(db, 2025, 3, 1, 101, 0, True)            # older row, no flag, 0 pts
+        seed_stat(db, 2025, 4, 1, 101, 6, True)            # older row, no flag, scored
+        seed_played_weeks(db, 2025, (1, 2, 3, 4))
+        db.session.commit()
+
+        prod = get_full_trade_tree(1)[1][1]['production'][101]
+        assert prod['games_started'] == 2
+        assert prod['starter_points'] == 18.0
+        assert prod['ppg'] == 9.0
 
     def test_no_stats_gives_zeroed_totals(self, db):
         # Same trade, but no PlayerWeeklyStats seeded -> empty production, zeroed totals.

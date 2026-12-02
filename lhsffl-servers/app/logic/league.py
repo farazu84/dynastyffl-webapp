@@ -328,11 +328,19 @@ def synchronize_matchups():
             else:
                 print(f"Warning: No matchup record found for roster {team2['roster_id']} in week {league_state.week}")
         
-        # Weeks before the current one are over: mark them completed (this sync only ever
-        # touches the current week, so earlier weeks were never flagged otherwise).
+        # Mark finished weeks completed. This sync only touches the current week, so
+        # earlier weeks (and the final week of a past season, once the year rolls over)
+        # are never flagged otherwise. The current week counts once Monday night is done
+        # and it has points (see history.week_is_over).
+        from sqlalchemy import or_, and_
+        from app.logic.history import week_is_over
+        finished = [Matchups.year < league_state.year,
+                    and_(Matchups.year == league_state.year, Matchups.week < league_state.week)]
+        if week_is_over(league_state.year, league_state.week, league_state.year, league_state.week):
+            finished.append(and_(Matchups.year == league_state.year, Matchups.week == league_state.week,
+                                 or_(Matchups.points_for > 0, Matchups.points_against > 0)))
         Matchups.query.filter(
-            Matchups.year == league_state.year,
-            Matchups.week < league_state.week,
+            or_(*finished),
             Matchups.completed.is_(False),
         ).update({Matchups.completed: True}, synchronize_session=False)
 

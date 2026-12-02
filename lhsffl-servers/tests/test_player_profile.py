@@ -121,8 +121,12 @@ class TestProfile:
 
         chart = client.get('/v1/players/101/value-history').get_json()
         assert [p['d'] for p in chart['points']] == ['2026-05-20', '2026-10-28', '2026-11-27']
-        assert chart['trades'] == [{'transaction_id': 1, 'date': '2025-09-16',
-                                    'from_team': 'Sharks', 'to_team': 'Jets'}]
+        assert chart['moves'] == [
+            {'type': 'rookie_draft', 'date': '2025-05-01', 'estimated_date': True,
+             'title': 'Pick 1.07 · Sharks', 'transaction_id': None},
+            {'type': 'trade', 'date': '2025-09-16', 'estimated_date': False,
+             'title': 'Sharks → Jets', 'transaction_id': 1},
+        ]
         assert chart['attribution']['name'] == 'KeepTradeCut'
 
     def test_stats(self, client, scenario):
