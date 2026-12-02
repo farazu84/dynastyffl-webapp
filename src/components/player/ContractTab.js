@@ -97,25 +97,28 @@ const Timeline = ({ span, now, outSeason, reliable }) => {
 };
 
 // Phones: the timeline becomes a list of what a release would do each season.
-const ReleaseList = ({ span, now, outSeason, reliable, source }) => (
+const ReleaseList = ({ span, now, firstCut, outSeason, reliable, source }) => (
     <section className="pp-card pp-release-list">
         <h3>{reliable ? 'If released before June 1' : 'Cap hit by season'}</h3>
         {span.filter((s) => s.season >= now).map((s) => {
             const isOut = s.season === outSeason;
+            // March-August the current season can still be cut, so it gets an estimate too.
+            const locked = s.is_now && s.season < firstCut;
             let detail;
             let value = null;
             if (s.is_void) detail = 'Bonus only, never played';
-            else if (s.is_now) detail = `${formatDollars(s.cap_number)} cap hit`;
             else if (reliable && s.dead_money != null) {
                 detail = `${formatDollars(s.dead_money)} dead`;
                 value = formatDollars(s.cap_savings, { signed: true });
             } else detail = `${formatDollars(s.cap_number)} cap hit`;
             return (
                 <div className={`pp-release-row${isOut ? ' is-out' : ''}${s.is_void ? ' is-void' : ''}`} key={s.season}>
-                    <span className="pp-release-year">{s.season}{s.is_now ? ' · NOW' : isOut ? ' · OUT' : s.is_void ? ' · VOID' : ''}</span>
+                    <span className="pp-release-year">
+                        {s.season}{s.is_now ? ' · NOW' : ''}{isOut ? ' · OUT' : s.is_void ? ' · VOID' : ''}
+                    </span>
                     <span className="pp-release-detail">{detail}</span>
                     {value && <span className="pp-release-value">{value}</span>}
-                    {s.is_now && <span className="pp-release-note">in season</span>}
+                    {locked && <span className="pp-release-note">in season</span>}
                 </div>
             );
         })}
@@ -280,7 +283,7 @@ const ContractTab = ({ profile, compact }) => {
                 </p>
             )}
             {span.length > 0 && (compact
-                ? <ReleaseList span={span} now={now} outSeason={outSeason} reliable={reliable} source={source} />
+                ? <ReleaseList span={span} now={now} firstCut={firstCut} outSeason={outSeason} reliable={reliable} source={source} />
                 : <Timeline span={span} now={now} outSeason={outSeason} reliable={reliable} />)}
             {seasons.length > 0 && (
                 <SeasonTable seasons={seasons} outSeason={outSeason} reliable={reliable}

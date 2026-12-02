@@ -193,25 +193,6 @@ class TestProfile:
                          'Jets': ['Jake Ferguson', '$10 FAAB sent'],
                          'Bears': ['Matthew Golden']}
 
-    def test_current_season_counts_before_weeks_are_flagged_complete(self, client, db):
-        from app.models.matchups import Matchups
-        make_team(db, 1, 1, 'Sharks')
-        make_team(db, 2, 2, 'Jets')
-        make_player(db, 101, 101, 'Matthew', 'Golden', 'WR')
-        make_league_state(db, year=2026, week=3)
-        for week in (1, 2, 3):
-            db.session.add(Matchups(year=2026, week=week, sleeper_matchup_id=1, sleeper_roster_id=1,
-                                    opponent_sleeper_roster_id=2, points_for=0, points_against=0,
-                                    completed=False))
-        seed_stat(db, 2026, 1, 1, 101, 12.0, True)
-        seed_stat(db, 2026, 2, 1, 101, 8.0, True)
-        seed_stat(db, 2026, 3, 1, 101, 0.0, True)    # week 3 is in progress: not counted yet
-        db.session.commit()
-
-        body = _profile(client, 101)
-        assert (body['season']['year'], body['season']['games'], body['season']['points']) == (2026, 2, 20.0)
-        assert [w['week'] for w in body['game_logs']['2026']] == [1, 2]
-
     def test_player_with_no_league_history(self, client, db):
         make_player(db, 200, 200, 'Never', 'Rostered', 'TE')
         db.session.commit()

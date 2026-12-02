@@ -26,14 +26,15 @@ from sqlalchemy import func  # noqa: E402
 from app import create_app, db  # noqa: E402
 from app.models.matchups import Matchups  # noqa: E402
 from app.models.player_weekly_stats import PlayerWeeklyStats  # noqa: E402
-from app.logic.history import current_league_week  # noqa: E402
+from app.models.league_state import LeagueState  # noqa: E402
 from app.logic.superlatives import _played_year_weeks  # noqa: E402
 
 
 def missing_weeks():
     """{year: [week]} of league weeks with stats rows that don't count as played."""
     played = set(_played_year_weeks())
-    now = current_league_week()
+    state = LeagueState.query.filter_by(current=True).first()
+    now = (state.year, state.week) if state else (None, None)
     last_week = dict(db.session.query(Matchups.year, func.max(Matchups.week))
                      .filter(Matchups.sleeper_matchup_id.isnot(None)).group_by(Matchups.year).all())
     missing = defaultdict(list)

@@ -16,8 +16,6 @@ itself rejects duplicates). Functions accept an optional `year` to scope to one 
 """
 import time
 import logging
-from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
 
 import requests
 from sqlalchemy import text
@@ -36,40 +34,21 @@ RATE_LIMIT_SECONDS = 0.3
 MAX_WEEK = 18  # regular season + playoffs
 
 
-_EASTERN = ZoneInfo('America/New_York')
-# NFL weeks run Thursday to Monday night. Sleeper moves its current week forward a day
-# or two later, so on Tuesday and Wednesday (Eastern) the current week is already over.
-_WEEK_OVER_WEEKDAYS = (1, 2)
+def mark_completed_weeks(current_year, current_week):
+    """Mark every scored matchup before (current_year, current_week) completed. Called
+    when the league state moves to a new week, which is the only way a week becomes
+    completed (the matchups backfill applies the same rule for the weeks it adds).
 
-
-def _now():
-    return datetime.now(timezone.utc)
-
-
-def current_league_week():
-    """(year, week) of the current LeagueState, or (None, None)."""
-    from app.models.league_state import LeagueState
-    state = LeagueState.query.filter_by(current=True).first()
-    return (state.year, state.week) if state else (None, None)
-
-
-def week_is_over(year, week, current_year, current_week, now=None):
-    """Whether every game of league week (year, week) has been played.
-
-    Earlier seasons and earlier weeks are over. The current week is over once Monday
-    night is done (see _WEEK_OVER_WEEKDAYS); callers should also require points, since
-    Sleeper may already have moved to a week that hasn't started.
-    """
-    if current_year is None:
-        return False
-    if year != current_year:
-        return year < current_year
-    if current_week is None or week > current_week:
-        return False
-    if week < current_week:
-        return True
-    now = now or _now()
-    return now.astimezone(_EASTERN).weekday() in _WEEK_OVER_WEEKDAYS
+    Rows without points are left alone: a week nobody scored in wasn't played.
+    Doesn't commit. Returns the number of rows updated."""
+    from sqlalchemy import and_, or_
+    from app.models.matchups import Matchups
+    return Matchups.query.filter(
+        Matchups.completed.is_(False),
+        or_(Matchups.year < current_year,
+            and_(Matchups.year == current_year, Matchups.week < current_week)),
+        or_(Matchups.points_for > 0, Matchups.points_against > 0),
+    ).update({Matchups.completed: True}, synchronize_session=False)
 
 
 def _seasons(year=None):
@@ -262,8 +241,7 @@ _MATCHUP_UPSERT = text("""
         sleeper_matchup_id = VALUES(sleeper_matchup_id),
         opponent_sleeper_roster_id = VALUES(opponent_sleeper_roster_id),
         points_for = VALUES(points_for),
-        points_against = VALUES(points_against),
-        completed = VALUES(completed)
+        points_against = VALUES(points_against)
 """)
 
 _PLAYER_STAT_UPSERT = text("""
@@ -292,18 +270,17 @@ def fetch_played_player_ids(year, week):
     except Exception as e:
         logger.warning(f'[player stats] {year} wk{week}: NFL stats unavailable ({e}); played left unknown')
         return None
-    if not stats:
+    lines = {pid: line for pid, line in stats.items() if pid.isdigit() and isinstance(line, dict)}
+    if not any('gp' in line for line in lines.values()):
+        # Older seasons' stats have no games-played field: unknown, not "nobody played".
+        logger.warning(f'[player stats] {year} wk{week}: NFL stats have no gp; played left unknown')
         return None
-    return {int(pid) for pid, line in stats.items()
-            if pid.isdigit() and isinstance(line, dict) and (line.get('gp') or 0) > 0}
+    return {int(pid) for pid, line in lines.items() if (line.get('gp') or 0) > 0}
 
 
 def _upsert_week_matchups(year, week, entries):
     """Upsert Matchups rows (head-to-head + points) from one week's /matchups response."""
     added = 0
-    # Points alone don't mean the week is done: a backfill run mid-week would otherwise
-    # flag the in-progress week as completed.
-    over = week_is_over(year, week, *current_league_week())
 
     # Group by Sleeper matchup_id to pair opponents.
     groups = {}
@@ -329,7 +306,7 @@ def _upsert_week_matchups(year, week, entries):
                 'opponent_sleeper_roster_id': opponent.get('roster_id'),
                 'points_for': points_for,
                 'points_against': points_against,
-                'completed': over and (points_for > 0 or points_against > 0),
+                'completed': False,  # set by mark_completed_weeks, never here
             })
             added += 1
 
@@ -434,8 +411,14 @@ def _backfill_weeks(year, label, upsert_week):
 
 def backfill_matchups(year=None):
     """Create/upsert Matchups rows for all (or one) season — independent of player stats."""
+    from app.models.league_state import LeagueState
     total = _backfill_weeks(year, 'matchups', _upsert_week_matchups)
-    return {'success': True, 'matchups_upserted': total}
+    state = LeagueState.query.filter_by(current=True).first()
+    completed = 0
+    if state and state.week:
+        completed = mark_completed_weeks(state.year, state.week)
+        db.session.commit()
+    return {'success': True, 'matchups_upserted': total, 'weeks_marked_completed': completed}
 
 
 def backfill_player_stats(year=None):
