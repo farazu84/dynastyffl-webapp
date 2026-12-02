@@ -1,6 +1,6 @@
 import logging
 from collections import defaultdict
-from sqlalchemy import or_, and_, func, case
+from sqlalchemy import or_, and_, func, case, false
 from app import db
 from app.models.transactions import Transactions
 from app.models.transaction_players import TransactionPlayers
@@ -10,7 +10,7 @@ from app.models.teams import Teams
 from app.models.players import Players
 from app.models.draft_picks import DraftPicks
 from app.models.player_weekly_stats import PlayerWeeklyStats
-from app.models.league_state import LeagueState
+from app.logic.player_stats import played_weeks_by_year
 
 
 def get_trade_tree(player_sleeper_id):
@@ -185,22 +185,27 @@ def _attach_production(teams_data, pick_metadata):
         PlayerWeeklyStats.player_sleeper_id.in_(all_player_ids),
         PlayerWeeklyStats.sleeper_roster_id.in_(roster_ids),
     ]
-    # Only count weeks that have actually been PLAYED. Sleeper pre-populates the upcoming season's
-    # weeks with the set lineup and 0 points, so without this bound those unplayed weeks would be
-    # counted as games started (e.g. an upcoming season inflating GS by ~18 and tanking PPG).
-    league_state = LeagueState.query.filter_by(current=True).first()
-    if league_state:
-        filters.append(or_(
-            PlayerWeeklyStats.year < league_state.year,
-            and_(PlayerWeeklyStats.year == league_state.year,
-                 PlayerWeeklyStats.week < league_state.week),
-        ))
+    # Count the same weeks as the player profile: only league weeks that were played. Sleeper
+    # pre-populates upcoming weeks with 0-point lineups and also keeps NFL week 18 lineups,
+    # after our season ends, so neither of those can count as games started.
+    played = played_weeks_by_year()
+    week_filters = [and_(PlayerWeeklyStats.year == year, PlayerWeeklyStats.week.in_(weeks))
+                    for year, weeks in played.items() if weeks]
+    filters.append(or_(*week_filters) if week_filters else false())
+
+    # Like the profile, a start counts only if he played an NFL game that week (see
+    # player_stats.did_play: the played flag, or any points on rows synced before it existed).
+    counted_start = and_(
+        PlayerWeeklyStats.is_starter.is_(True),
+        or_(PlayerWeeklyStats.played.is_(True),
+            and_(PlayerWeeklyStats.played.is_(None), PlayerWeeklyStats.points != 0)),
+    )
 
     rows = db.session.query(
         PlayerWeeklyStats.player_sleeper_id,
         PlayerWeeklyStats.sleeper_roster_id,
-        func.sum(case((PlayerWeeklyStats.is_starter.is_(True), PlayerWeeklyStats.points), else_=0)),
-        func.sum(case((PlayerWeeklyStats.is_starter.is_(True), 1), else_=0)),
+        func.sum(case((counted_start, PlayerWeeklyStats.points), else_=0)),
+        func.sum(case((counted_start, 1), else_=0)),
         func.sum(PlayerWeeklyStats.points),
     ).filter(
         *filters

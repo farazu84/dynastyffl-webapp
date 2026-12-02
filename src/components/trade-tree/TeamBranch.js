@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import BranchCard from './BranchCard';
 import PlayerChip from './PlayerChip';
-import { formatPickLong, ordinal } from '../../utils/formatters';
+import { formatPickLong, ordinal, formatDuration as calculateDuration } from '../../utils/formatters';
 
 const getPlayerTerminalState = (player, transactions, rosterId, teamName, expansionSelections = {}) => {
     const playerTxns = transactions.filter(txn =>
@@ -44,39 +44,6 @@ const getPlayerTerminalState = (player, transactions, rosterId, teamName, expans
     }
 
     return { type: 'held', label: `Held by ${teamName}`, subtitle: 'Still on roster' };
-};
-
-const calculateDuration = (startDateStr, endDateStr) => {
-    if (!startDateStr) return '';
-
-    const start = new Date(startDateStr);
-    const end = endDateStr ? new Date(endDateStr) : new Date();
-
-    // Calculate difference in milliseconds
-    const diffTime = Math.abs(end - start);
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-    // Less than a month
-    if (diffDays < 30) {
-        return `${diffDays} day${diffDays !== 1 ? 's' : ''}`;
-    }
-
-    // Calculate years and months
-    let years = end.getFullYear() - start.getFullYear();
-    let months = end.getMonth() - start.getMonth();
-
-    if (months < 0) {
-        years--;
-        months += 12;
-    }
-
-    // Formatting
-    const parts = [];
-    if (years > 0) parts.push(`${years} yr${years !== 1 ? 's' : ''}`);
-    if (months > 0) parts.push(`${months} mo${months !== 1 ? 's' : ''}`);
-
-    if (parts.length === 0) return '0 days';
-    return parts.join(', ');
 };
 
 // Per-asset production line on a terminal badge: "142.5 pts · 14 GS · 10.2 PPG" (starter-based).

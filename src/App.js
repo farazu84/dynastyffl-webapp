@@ -10,6 +10,7 @@ import Archive from './views/archive/Archive';
 import TradeArchive from './views/archive/TradeArchive';
 import SuperlativesArchive from './views/archive/SuperlativesArchive';
 import TradeTree from './views/archive/TradeTree';
+import PlayerProfileModal from './components/player/PlayerProfileModal';
 import Admin from './views/admin/Admin';
 import UDFA from './views/udfa/UDFA';
 import Footer from './Footer';
@@ -57,6 +58,7 @@ function App() {
               <Route path="/udfa/:teamId" element={<TeamOwnerRoute><UDFA /></TeamOwnerRoute>} />
             </Routes>
           </div>
+          <PlayerProfileModal />
           <Footer />
         </div>
       </Router>

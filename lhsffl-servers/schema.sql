@@ -123,7 +123,7 @@ CREATE TABLE TeamRecords (
 
 CREATE TABLE SyncStatus (
     sync_status_id INT unsigned NOT NULL AUTO_INCREMENT,
-    sync_item ENUM('teams', 'league_state', 'players', 'matchups', 'transactions', 'playoffs', 'player_stats', 'draft_picks', 'backfill') NOT NULL,
+    sync_item ENUM('teams', 'league_state', 'players', 'matchups', 'transactions', 'playoffs', 'player_stats', 'draft_picks', 'backfill', 'player_values', 'contracts') NOT NULL,
     timestamp DATETIME NOT NULL,
     success BOOLEAN NOT NULL,
     error TEXT DEFAULT NULL,
@@ -265,8 +265,77 @@ CREATE TABLE PlayerWeeklyStats (
     player_sleeper_id INT NOT NULL,
     points FLOAT NOT NULL DEFAULT 0,
     is_starter BOOLEAN NOT NULL DEFAULT FALSE,
+    played BOOLEAN DEFAULT NULL,
     PRIMARY KEY (player_weekly_stat_id),
     UNIQUE KEY uq_player_week (year, week, sleeper_roster_id, player_sleeper_id),
     INDEX idx_player_weekly_player (player_sleeper_id),
     INDEX idx_player_weekly_roster_year_week (sleeper_roster_id, year, week)
+)
+
+CREATE TABLE KtcPlayers (
+    ktc_player_id INT unsigned NOT NULL,
+    slug VARCHAR(128) NOT NULL,
+    name VARCHAR(128) NOT NULL,
+    position ENUM('QB', 'RB', 'WR', 'TE') NOT NULL,
+    birthday DATE DEFAULT NULL,
+    sleeper_id INT unsigned DEFAULT NULL,
+    match_method ENUM('override', 'dynastyprocess', 'birthdate', 'name') DEFAULT NULL,
+    last_seen DATE DEFAULT NULL,
+    page_fetched_at DATETIME DEFAULT NULL,
+    history_backfilled_at DATETIME DEFAULT NULL,
+    PRIMARY KEY (ktc_player_id),
+    INDEX idx_ktc_players_sleeper (sleeper_id)
+)
+
+CREATE TABLE PlayerValueHistory (
+    player_value_history_id INT unsigned NOT NULL AUTO_INCREMENT,
+    source ENUM('ktc', 'fantasycalc') NOT NULL,
+    sleeper_id INT unsigned NOT NULL,
+    date DATE NOT NULL,
+    value INT NOT NULL,
+    overall_rank SMALLINT unsigned DEFAULT NULL,
+    positional_rank SMALLINT unsigned DEFAULT NULL,
+    PRIMARY KEY (player_value_history_id),
+    UNIQUE KEY uq_player_value_day (source, sleeper_id, date)
+)
+
+CREATE TABLE PlayerContracts (
+    player_contract_id INT unsigned NOT NULL AUTO_INCREMENT,
+    sleeper_id INT unsigned NOT NULL,
+    otc_id INT unsigned NOT NULL,
+    otc_url VARCHAR(255) DEFAULT NULL,
+    seq SMALLINT unsigned NOT NULL,
+    team VARCHAR(64) DEFAULT NULL,
+    contract_type ENUM('Drafted', 'UDFA', 'Extension', 'UFA', 'SFA', 'RFA', 'ERFA', 'Franchise', 'Transition', 'Practice', 'Other') DEFAULT NULL,
+    status ENUM('Active', 'Expired', 'Extended', 'Terminated', 'June 1 Terminated', 'Traded', 'Renegotiated', 'Elevated', 'Claimed', 'Reserve', 'Inactive', 'Retired', 'Deceased') DEFAULT NULL,
+    year_signed SMALLINT unsigned DEFAULT NULL,
+    years SMALLINT unsigned DEFAULT NULL,
+    total_value BIGINT DEFAULT NULL,
+    apy BIGINT DEFAULT NULL,
+    apy_cap_pct FLOAT DEFAULT NULL,
+    guaranteed BIGINT DEFAULT NULL,
+    amount_earned BIGINT DEFAULT NULL,
+    percent_earned FLOAT DEFAULT NULL,
+    PRIMARY KEY (player_contract_id),
+    UNIQUE KEY uq_player_contract_seq (sleeper_id, seq)
+)
+
+CREATE TABLE PlayerContractYears (
+    player_contract_year_id INT unsigned NOT NULL AUTO_INCREMENT,
+    sleeper_id INT unsigned NOT NULL,
+    season SMALLINT unsigned NOT NULL,
+    team VARCHAR(64) DEFAULT NULL,
+    base_salary BIGINT DEFAULT NULL,
+    prorated_bonus BIGINT DEFAULT NULL,
+    option_bonus BIGINT DEFAULT NULL,
+    roster_bonus BIGINT DEFAULT NULL,
+    workout_bonus BIGINT DEFAULT NULL,
+    per_game_roster_bonus BIGINT DEFAULT NULL,
+    other_bonus BIGINT DEFAULT NULL,
+    guaranteed_salary BIGINT DEFAULT NULL,
+    cap_number BIGINT DEFAULT NULL,
+    cap_percent FLOAT DEFAULT NULL,
+    cash_paid BIGINT DEFAULT NULL,
+    PRIMARY KEY (player_contract_year_id),
+    UNIQUE KEY uq_player_contract_season (sleeper_id, season)
 )

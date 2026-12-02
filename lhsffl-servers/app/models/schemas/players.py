@@ -8,7 +8,7 @@ class PlayersJSONSchema(Schema):
     #team_id = fields.Int()
     nfl_team = fields.Str()
     college = fields.Str()
-    #sleeper_id = fields.Int()
+    sleeper_id = fields.Int()
     years_exp = fields.Int()
     position = fields.Str()
     age = fields.Int()

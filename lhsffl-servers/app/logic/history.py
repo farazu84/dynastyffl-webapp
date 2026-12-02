@@ -34,6 +34,23 @@ RATE_LIMIT_SECONDS = 0.3
 MAX_WEEK = 18  # regular season + playoffs
 
 
+def mark_completed_weeks(current_year, current_week):
+    """Mark every scored matchup before (current_year, current_week) completed. Called
+    when the league state moves to a new week, which is the only way a week becomes
+    completed (the matchups backfill applies the same rule for the weeks it adds).
+
+    Rows without points are left alone: a week nobody scored in wasn't played.
+    Doesn't commit. Returns the number of rows updated."""
+    from sqlalchemy import and_, or_
+    from app.models.matchups import Matchups
+    return Matchups.query.filter(
+        Matchups.completed.is_(False),
+        or_(Matchups.year < current_year,
+            and_(Matchups.year == current_year, Matchups.week < current_week)),
+        or_(Matchups.points_for > 0, Matchups.points_against > 0),
+    ).update({Matchups.completed: True}, synchronize_session=False)
+
+
 def _seasons(year=None):
     """Resolve the seasons to process: one if `year` given, else all known seasons."""
     if year is not None:
@@ -158,6 +175,39 @@ def champion_roster_by_year():
     return champ_roster_by_year
 
 
+def title_weeks_by_year():
+    """Return {season: (champion_sleeper_roster_id, title_week)}.
+
+    The title week is the week of the championship game (placement == 1, else the
+    highest-round winners-bracket game), read from the Matchups row for that pairing.
+    Seasons whose title game can't be matched to a Matchups row are left out.
+    """
+    from app.models.playoff_matchups import PlayoffMatchups
+    from app.models.matchups import Matchups
+
+    result = {}
+    winners = (PlayoffMatchups.query
+               .filter_by(bracket='winners')
+               .filter(PlayoffMatchups.winner_sleeper_roster_id.isnot(None))
+               .all())
+    by_year = {}
+    for m in winners:
+        by_year.setdefault(m.year, []).append(m)
+
+    for season, matches in by_year.items():
+        title = next((m for m in matches if m.placement == 1), None) or max(matches, key=lambda m: m.round or 0)
+        pair = {title.sleeper_roster_id, title.opponent_sleeper_roster_id}
+        row = (Matchups.query
+               .filter(Matchups.year == season,
+                       Matchups.sleeper_roster_id.in_(pair),
+                       Matchups.opponent_sleeper_roster_id.in_(pair))
+               .order_by(Matchups.week.desc())
+               .first())
+        if row is not None:
+            result[season] = (title.winner_sleeper_roster_id, row.week)
+    return result
+
+
 def recompute_championships():
     """Derive Teams.championships from PlayoffMatchups winners brackets (overwrites prior counts)."""
     champ_roster_by_year = champion_roster_by_year()
@@ -191,19 +241,41 @@ _MATCHUP_UPSERT = text("""
         sleeper_matchup_id = VALUES(sleeper_matchup_id),
         opponent_sleeper_roster_id = VALUES(opponent_sleeper_roster_id),
         points_for = VALUES(points_for),
-        points_against = VALUES(points_against),
-        completed = VALUES(completed)
+        points_against = VALUES(points_against)
 """)
 
 _PLAYER_STAT_UPSERT = text("""
     INSERT INTO PlayerWeeklyStats
-        (year, week, sleeper_roster_id, player_sleeper_id, points, is_starter)
+        (year, week, sleeper_roster_id, player_sleeper_id, points, is_starter, played)
     VALUES
-        (:year, :week, :sleeper_roster_id, :player_sleeper_id, :points, :is_starter)
+        (:year, :week, :sleeper_roster_id, :player_sleeper_id, :points, :is_starter, :played)
     ON DUPLICATE KEY UPDATE
         points = VALUES(points),
-        is_starter = VALUES(is_starter)
+        is_starter = VALUES(is_starter),
+        played = COALESCE(VALUES(played), played)
 """)
+
+
+def fetch_played_player_ids(year, week):
+    """Sleeper ids of players who played an NFL game that week (weekly stats gp > 0).
+
+    Byes, injured and inactive players are absent from Sleeper's stats or have no gp.
+    Returns None if the stats can't be fetched, so callers leave `played` unknown
+    rather than marking everyone as not having played.
+    """
+    try:
+        resp = requests.get(f'{SLEEPER_BASE}/stats/nfl/regular/{year}/{week}', timeout=30)
+        resp.raise_for_status()
+        stats = resp.json() or {}
+    except Exception as e:
+        logger.warning(f'[player stats] {year} wk{week}: NFL stats unavailable ({e}); played left unknown')
+        return None
+    lines = {pid: line for pid, line in stats.items() if pid.isdigit() and isinstance(line, dict)}
+    if not any('gp' in line for line in lines.values()):
+        # Older seasons' stats have no games-played field: unknown, not "nobody played".
+        logger.warning(f'[player stats] {year} wk{week}: NFL stats have no gp; played left unknown')
+        return None
+    return {int(pid) for pid, line in lines.items() if (line.get('gp') or 0) > 0}
 
 
 def _upsert_week_matchups(year, week, entries):
@@ -234,16 +306,30 @@ def _upsert_week_matchups(year, week, entries):
                 'opponent_sleeper_roster_id': opponent.get('roster_id'),
                 'points_for': points_for,
                 'points_against': points_against,
-                'completed': points_for > 0 or points_against > 0,
+                'completed': False,  # set by mark_completed_weeks, never here
             })
             added += 1
 
     return added
 
 
-def _upsert_week_player_stats(year, week, entries):
-    """Upsert PlayerWeeklyStats (starters + bench, league-scored points) from a week's response."""
+_FETCH_PLAYED = object()  # default: look up who played from Sleeper's weekly stats
+
+
+def _upsert_week_player_stats(year, week, entries, played_ids=_FETCH_PLAYED):
+    """Upsert PlayerWeeklyStats (starters + bench, league-scored points) from a week's response.
+
+    The response is the whole truth for that week, so rows it no longer contains are
+    deleted. Otherwise a player traded or dropped after the week was first synced keeps a
+    stale row on his old roster and shows up twice in the same week.
+    """
+    from app.models.player_weekly_stats import PlayerWeeklyStats
+
+    if played_ids is _FETCH_PLAYED:
+        played_ids = fetch_played_player_ids(year, week) if entries else None
+
     added = 0
+    current = set()
     for entry in entries:
         roster_id = entry.get('roster_id')
         if roster_id is None:
@@ -258,8 +344,16 @@ def _upsert_week_player_stats(year, week, entries):
                 'player_sleeper_id': int(player_id),
                 'points': float(points or 0),
                 'is_starter': str(player_id) in starters,
+                'played': None if played_ids is None else int(player_id) in played_ids,
             })
+            current.add((roster_id, int(player_id)))
             added += 1
+
+    if current:  # never wipe a week because of an empty response
+        stale = [r for r in PlayerWeeklyStats.query.filter_by(year=year, week=week).all()
+                 if (r.sleeper_roster_id, r.player_sleeper_id) not in current]
+        for r in stale:
+            db.session.delete(r)
     return added
 
 
@@ -317,8 +411,14 @@ def _backfill_weeks(year, label, upsert_week):
 
 def backfill_matchups(year=None):
     """Create/upsert Matchups rows for all (or one) season — independent of player stats."""
+    from app.models.league_state import LeagueState
     total = _backfill_weeks(year, 'matchups', _upsert_week_matchups)
-    return {'success': True, 'matchups_upserted': total}
+    state = LeagueState.query.filter_by(current=True).first()
+    completed = 0
+    if state and state.week:
+        completed = mark_completed_weeks(state.year, state.week)
+        db.session.commit()
+    return {'success': True, 'matchups_upserted': total, 'weeks_marked_completed': completed}
 
 
 def backfill_player_stats(year=None):
@@ -328,7 +428,9 @@ def backfill_player_stats(year=None):
 
 
 def sync_current_week_player_stats():
-    """Live sync: upsert PlayerWeeklyStats for the current week (matchup points handled separately)."""
+    """Live sync: upsert PlayerWeeklyStats for the current week, and re-sync the previous
+    week so games that finished after its last sync (Monday night) get their final points
+    and played flags. Matchup points are handled separately."""
     import os
     from app.league_state_manager import get_current_year, get_current_week
 
@@ -338,12 +440,20 @@ def sync_current_week_player_stats():
     if not league_id:
         raise RuntimeError('No league_id available for current player-stats sync')
 
-    resp = requests.get(f'{SLEEPER_BASE}/league/{league_id}/matchups/{week}')
-    resp.raise_for_status()
-    entries = resp.json() or []
+    def sync_week(wk):
+        resp = requests.get(f'{SLEEPER_BASE}/league/{league_id}/matchups/{wk}')
+        resp.raise_for_status()
+        added = _upsert_week_player_stats(year, wk, resp.json() or [])
+        db.session.commit()
+        return added
 
-    s_added = _upsert_week_player_stats(year, week, entries)
-    db.session.commit()
+    s_added = sync_week(week)
+    if week > 1:
+        try:
+            s_added += sync_week(week - 1)
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'Re-sync of week {week - 1} player stats failed: {e}')
     return {'success': True, 'year': year, 'week': week, 'player_weeks_upserted': s_added}
 
 

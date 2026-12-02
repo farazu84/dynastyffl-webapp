@@ -95,6 +95,11 @@ class SyncScheduler:
             # Execute sync within Flask application context
             with self.app.app_context():
                 SyncService.full_sync()
+                # Not part of full_sync: the rate-limited KTC requests take minutes, too
+                # long for the request-time syncs that also call full_sync.
+                SyncService.sync_player_values()
+                # NFL contracts: an ~11MB download nflverse rebuilds daily at 07:13 UTC.
+                SyncService.sync_contracts()
                 
         except Exception as e:
             logger.error(f"=== Daily sync failed with critical error: {e} ===")

@@ -29,7 +29,7 @@ hand-checkable:
     WR 203  wk16 40            (BENCH)    → excluded from starter aggregates
 """
 
-from tests.conftest import make_team, make_player
+from tests.conftest import make_team, make_player, seed_playoff, seed_matchup, seed_stat
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -44,38 +44,6 @@ def seed_team_record(db, team_id, year, wins, losses, points_for, points_against
     return r
 
 
-def seed_playoff(db, year, round_, matchup_id, roster, opponent, winner,
-                 bracket='winners', loser=None, placement=None):
-    from app.models.playoff_matchups import PlayoffMatchups
-    m = PlayoffMatchups(
-        year=year, round=round_, bracket=bracket, sleeper_matchup_id=matchup_id,
-        sleeper_roster_id=roster, opponent_sleeper_roster_id=opponent,
-        winner_sleeper_roster_id=winner, loser_sleeper_roster_id=loser,
-        placement=placement,
-    )
-    db.session.add(m)
-    return m
-
-
-def seed_matchup(db, year, week, matchup_id, roster, opponent, points_for, points_against):
-    from app.models.matchups import Matchups
-    m = Matchups(
-        year=year, week=week, sleeper_matchup_id=matchup_id,
-        sleeper_roster_id=roster, opponent_sleeper_roster_id=opponent,
-        points_for=points_for, points_against=points_against, completed=True,
-    )
-    db.session.add(m)
-    return m
-
-
-def seed_stat(db, year, week, roster, player_sleeper_id, points, is_starter):
-    from app.models.player_weekly_stats import PlayerWeeklyStats
-    s = PlayerWeeklyStats(
-        year=year, week=week, sleeper_roster_id=roster,
-        player_sleeper_id=player_sleeper_id, points=points, is_starter=is_starter,
-    )
-    db.session.add(s)
-    return s
 
 
 def seed_champion_season(db, year, *, roster, team_id, wins, losses, pf, pa, matchup_id=1):

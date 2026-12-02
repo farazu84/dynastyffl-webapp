@@ -430,7 +430,9 @@ def _played_year_weeks():
     rows = (db.session.query(Matchups.year, Matchups.week)
             .filter(Matchups.completed.is_(True))
             .distinct().all())
-    return [(y, w) for y, w in rows]
+    # Weeks are marked completed when the league state moves past them
+    # (history.mark_completed_weeks).
+    return sorted({(y, w) for y, w in rows})
 
 
 def _team_namer(roster_ids):

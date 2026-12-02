@@ -27,10 +27,15 @@ class SyncService:
         'PLAYERS': 'players',
         'TRANSACTIONS': 'transactions',
         'PLAYER_STATS': 'player_stats',
+        'PLAYER_VALUES': 'player_values',
+        'CONTRACTS': 'contracts',
     }
 
     # Backfill dataset -> (callable, accepts_year, sync_status_item)
-    BACKFILL_DATASETS = ('playoffs', 'player_stats', 'matchups', 'draft_picks', 'transactions', 'all')
+    # 'ktc' (KeepTradeCut value history) and 'contracts' (NFL contracts) are separate from
+    # 'all', which covers Sleeper history.
+    BACKFILL_DATASETS = ('playoffs', 'player_stats', 'matchups', 'draft_picks', 'transactions', 'all', 'ktc',
+                         'contracts')
     
     @staticmethod
     def record_sync_status(sync_item, success=True, error=None):
@@ -134,6 +139,37 @@ class SyncService:
             return {'success': False, 'message': f'Player stats sync failed: {str(e)}'}
 
     @staticmethod
+    def sync_player_values():
+        """
+        Store today's KeepTradeCut and FantasyCalc trade values, match new KTC players
+        to Sleeper players, and backfill KTC history for a few newly matched players.
+        """
+        try:
+            from app.logic.player_values.sync import sync_player_values
+            result = sync_player_values()
+            SyncService.record_sync_status(SyncService.SYNC_ITEMS['PLAYER_VALUES'], success=True)
+            return {'success': True, 'message': 'Player values synchronized', 'result': result}
+        except Exception as e:
+            SyncService.record_sync_status(SyncService.SYNC_ITEMS['PLAYER_VALUES'], success=False, error=str(e))
+            return {'success': False, 'message': f'Player values sync failed: {str(e)}'}
+
+    @staticmethod
+    def sync_contracts():
+        """
+        Replace stored NFL contracts with the latest Over The Cap data from nflverse.
+        """
+        try:
+            from app.logic.contracts.sync import sync_contracts
+            result = sync_contracts()
+            SyncService.record_sync_status(SyncService.SYNC_ITEMS['CONTRACTS'], success=True)
+            return {'success': True, 'message': 'Contracts synchronized', 'result': result}
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f"Contracts sync failed: {e}")
+            SyncService.record_sync_status(SyncService.SYNC_ITEMS['CONTRACTS'], success=False, error=str(e))
+            return {'success': False, 'message': f'Contracts sync failed: {str(e)}'}
+
+    @staticmethod
     def full_sync():
         """
         Perform a complete synchronization of Team and League State data.
@@ -234,6 +270,8 @@ class SyncService:
         from app.logic.history import backfill_playoffs, backfill_matchups, backfill_player_stats
         from app.logic.transactions import backfill_all_transactions
         from app.scripts.backfill_draft_picks import backfill_draft_picks
+        from app.logic.player_values.sync import backfill_ktc_history
+        from app.logic.contracts.sync import sync_contracts
 
         # dataset -> (callable, accepts_year, sync_status_item)
         runners = {
@@ -242,6 +280,8 @@ class SyncService:
             'player_stats': (backfill_player_stats, True, 'player_stats'),
             'draft_picks': (backfill_draft_picks, False, 'draft_picks'),
             'transactions': (backfill_all_transactions, False, 'transactions'),
+            'ktc': (backfill_ktc_history, False, 'player_values'),
+            'contracts': (sync_contracts, False, 'contracts'),
         }
         order = ['playoffs', 'matchups', 'player_stats', 'draft_picks', 'transactions'] if dataset == 'all' else [dataset]
 

@@ -257,7 +257,8 @@ def synchronize_players():
 def synchronize_matchups():
     '''
     Synchronizes matchups with the Sleeper API for the current week.
-    Updates points_for, points_against, and completion status.
+    Updates points_for and points_against. Weeks are marked completed when the league
+    state moves past them (set_league_state), not here.
     '''
     
     league_state = LeagueState.query.filter_by(current=True).first()
@@ -330,7 +331,7 @@ def synchronize_matchups():
         
         # Commit all changes
         db.session.commit()
-        
+
         print(f"Successfully updated {updated_count} matchup records for week {league_state.week}")
         
         return {
@@ -380,6 +381,9 @@ def set_league_state():
                 current=True
             )
             db.session.add(new_league_state)
+            # A new week means the weeks before it are finished.
+            from app.logic.history import mark_completed_weeks
+            mark_completed_weeks(current_year, current_week)
             db.session.commit()
     except requests.RequestException as e:
         db.session.rollback()

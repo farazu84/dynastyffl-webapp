@@ -748,3 +748,14 @@
     color: #4caf7d;
     opacity: 0.8;
 }
+
+/* UDFA player name links to the player profile */
+.player-name-link {
+    color: inherit;
+    text-decoration: none;
+}
+.player-name-link:hover,
+.player-name-link:focus-visible {
+    color: var(--gold-hi);
+    text-decoration: underline;
+}
